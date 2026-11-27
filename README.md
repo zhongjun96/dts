@@ -10,6 +10,7 @@
 - [原理说明](docs/PRINCIPLES.md)
 - [启动部署](docs/STARTUP.md)
 - [API](docs/API.md)
+- [从 binlog 估算 TPS](docs/BINLOG_TPS.md)
 - [验证报告](docs/VERIFICATION.md)
 
 ## 已实现
