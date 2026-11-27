@@ -8,3 +8,4 @@ frontend/dist/
 .DS_Store
 docker2/
 *.pid
+__pycache__/
