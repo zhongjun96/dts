@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DTS_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ENGINE="$DTS_HOME/engine"
+mkdir -p "$ENGINE"
+cd "$ENGINE"
+
+FLINK_VERSION="1.20.3"
+CDC_VERSION="3.6.0-1.20"
+MAVEN="https://repo.maven.apache.org/maven2/org/apache/flink"
+ALIYUN="https://mirrors.aliyun.com/apache/flink"
+
+if [[ ! -d "flink-$FLINK_VERSION" ]]; then
+  echo "downloading Flink $FLINK_VERSION ..."
+  curl -L --retry 3 -o "flink-$FLINK_VERSION-bin-scala_2.12.tgz" \
+    "$ALIYUN/flink-$FLINK_VERSION/flink-$FLINK_VERSION-bin-scala_2.12.tgz"
+  tar -xzf "flink-$FLINK_VERSION-bin-scala_2.12.tgz"
+fi
+
+if [[ ! -d "flink-cdc-$CDC_VERSION" ]]; then
+  echo "downloading Flink CDC $CDC_VERSION ..."
+  curl -L --retry 3 -o "flink-cdc-$CDC_VERSION-bin.tar.gz" \
+    "$ALIYUN/flink-cdc-3.6.0/flink-cdc-$CDC_VERSION-bin.tar.gz"
+  tar -xzf "flink-cdc-$CDC_VERSION-bin.tar.gz"
+fi
+
+mkdir -p cdc-connectors
+for artifact in \
+  flink-cdc-pipeline-connector-mysql \
+  flink-cdc-pipeline-connector-doris \
+  flink-cdc-pipeline-connector-starrocks; do
+  jar="$artifact-$CDC_VERSION.jar"
+  if [[ ! -s "cdc-connectors/$jar" ]]; then
+    echo "downloading $artifact ..."
+    curl -L --retry 3 -o "cdc-connectors/$jar" \
+      "$MAVEN/$artifact/$CDC_VERSION/$jar"
+  fi
+done
+
+echo "installing Flink CDC runtime ..."
+cp "flink-cdc-$CDC_VERSION/lib/flink-cdc-dist-$CDC_VERSION.jar" "flink-$FLINK_VERSION/lib/"
+
+echo "installing pipeline connectors into CDC CLI lib ..."
+cp cdc-connectors/*.jar "flink-cdc-$CDC_VERSION/lib/"
+
+if [[ ! -s "flink-$FLINK_VERSION/lib/mysql-connector-j-9.7.0.jar" ]]; then
+  curl -L --retry 3 -o "flink-$FLINK_VERSION/lib/mysql-connector-j-9.7.0.jar" \
+    "https://repo.maven.apache.org/maven2/com/mysql/mysql-connector-j/9.7.0/mysql-connector-j-9.7.0.jar"
+fi
+
+CONF="flink-$FLINK_VERSION/conf/config.yaml"
+if ! grep -q "org.apache.flink.cdc" "$CONF"; then
+  cat >> "$CONF" <<'YAML'
+
+# ---- Yisen DTS local test overrides ----
+jobmanager.memory.process.size: 1600m
+taskmanager.memory.process.size: 4096m
+taskmanager.numberOfTaskSlots: 4
+parallelism.default: 4
+execution.checkpointing.interval: 10 s
+execution.checkpointing.timeout: 10 min
+state.backend.type: hashmap
+classloader.resolve-order: parent-first
+classloader.parent-first-patterns.additional: org.apache.flink.cdc
+restart-strategy.type: fixed-delay
+restart-strategy.fixed-delay.attempts: 3
+restart-strategy.fixed-delay.delay: 5 s
+YAML
+fi
+
+echo "done. start with:"
+echo "  JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64 $ENGINE/flink-$FLINK_VERSION/bin/start-cluster.sh"

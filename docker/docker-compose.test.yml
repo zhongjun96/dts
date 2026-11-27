@@ -1,0 +1,87 @@
+name: yisen-dts-test
+
+services:
+  mysql-source:
+    image: ${MYSQL_IMAGE:-docker.1ms.run/library/mysql:8.0}
+    container_name: dts-mysql-source
+    restart: unless-stopped
+    command:
+      - --server-id=1
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --binlog-row-image=FULL
+      - --expire_logs_days=7
+      - --max_allowed_packet=64M
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: dts123456
+      MYSQL_DATABASE: demo
+      TZ: Asia/Shanghai
+    ports:
+      - "13306:3306"
+    volumes:
+      - ./mysql-source/${MYSQL_INIT_FILE:-init.sql}:/docker-entrypoint-initdb.d/init.sql:ro
+      - ../data/docker/mysql-source:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pdts123456"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    networks:
+      - dts-net
+
+  mysql-target:
+    image: ${MYSQL_IMAGE:-docker.1ms.run/library/mysql:8.0}
+    container_name: dts-mysql-target
+    restart: unless-stopped
+    command:
+      - --server-id=2
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --binlog-row-image=FULL
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_general_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: dts123456
+      MYSQL_DATABASE: ods
+      TZ: Asia/Shanghai
+    ports:
+      - "13307:3306"
+    volumes:
+      - ../data/docker/mysql-target:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pdts123456"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+    networks:
+      - dts-net
+
+  doris:
+    image: docker.1ms.run/apache/doris:2.1.9-all
+    container_name: dts-doris
+    restart: unless-stopped
+    privileged: true
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      - "8030:8030"
+      - "9030:9030"
+      - "8040:8040"
+      - "9060:9060"
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    volumes:
+      - ../data/docker/doris/fe-meta:/opt/apache-doris/fe/doris-meta
+      - ../data/docker/doris/be-storage:/opt/apache-doris/be/storage
+      - ../data/docker/doris/log:/opt/apache-doris/log
+    networks:
+      - dts-net
+
+networks:
+  dts-net:
+    name: dts-net
+    driver: bridge

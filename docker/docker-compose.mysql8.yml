@@ -1,0 +1,57 @@
+name: yisen-dts-mysql8
+
+services:
+  mysql8-source:
+    image: mysql:8.0
+    container_name: dts-mysql8-source
+    restart: unless-stopped
+    command:
+      - --server-id=11
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --binlog-row-image=FULL
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+      - --binlog_expire_logs_seconds=604800
+      - --max_allowed_packet=64M
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: dts123456
+      MYSQL_DATABASE: demo
+      TZ: Asia/Shanghai
+    ports:
+      - "13316:3306"
+    volumes:
+      - ./mysql-source/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ../data/docker/mysql8-source:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pdts123456"]
+      interval: 10s
+      timeout: 5s
+      retries: 40
+
+  mysql8-target:
+    image: mysql:8.0
+    container_name: dts-mysql8-target
+    restart: unless-stopped
+    command:
+      - --server-id=12
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --binlog-row-image=FULL
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_0900_ai_ci
+    environment:
+      MYSQL_ROOT_PASSWORD: dts123456
+      MYSQL_DATABASE: ods
+      TZ: Asia/Shanghai
+    ports:
+      - "13317:3306"
+    volumes:
+      - ../data/docker/mysql8-target:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pdts123456"]
+      interval: 10s
+      timeout: 5s
+      retries: 40

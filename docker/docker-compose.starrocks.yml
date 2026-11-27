@@ -1,0 +1,25 @@
+name: yisen-dts-starrocks
+
+services:
+  starrocks:
+    image: docker.1ms.run/starrocks/allin1-ubuntu:3.0-latest
+    container_name: dts-starrocks
+    restart: unless-stopped
+    privileged: true
+    environment:
+      TZ: Asia/Shanghai
+    ports:
+      - "9030:9030"
+      - "8030:8030"
+      - "8040:8040"
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    networks:
+      - dts-net
+
+networks:
+  dts-net:
+    name: dts-net
+    external: true
