@@ -37,7 +37,7 @@ GET    /datasources/{id}/columns?database=demo&table=orders
 }
 ```
 
-`type` 可选：`MYSQL`、`DORIS`、`STARROCKS`。
+`type` 可选：`MYSQL`、`SQLSERVER`、`DORIS`、`STARROCKS`。
 
 Doris/StarRocks 需要额外填 `httpPort`（默认 8030）。
 
@@ -94,8 +94,10 @@ GET    /tasks/{id}/ddl-events
 
 - `INITIAL`
 - `LATEST_OFFSET`
-- `SPECIFIC_OFFSET`（需要 `binlogFile` + `binlogPos` 或 `gtidSet`）
+- `SPECIFIC_OFFSET`（MySQL 专用，需要 `binlogFile` + `binlogPos` 或 `gtidSet`）
 - `TIMESTAMP`（需要 `startTimestampMs`）
+
+SQL Server 源支持 `INITIAL`、`LATEST_OFFSET`、`TIMESTAMP`，不支持 `SPECIFIC_OFFSET`。
 
 `schemaChangeBehavior`：
 

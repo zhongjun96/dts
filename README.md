@@ -1,6 +1,6 @@
 # Yisen DTS
 
-单机版数据同步服务（MVP）：MySQL → Doris / StarRocks，基于 Flink CDC 3.6。
+单机版数据同步服务（MVP）：MySQL / SQL Server → Doris / StarRocks，基于 Flink CDC。
 
 当前版本目标是把「Web 配置 → 生成 pipeline → 提交 Flink CDC → 查看运行状态」这条链路跑通，并在 Docker 内用 MySQL/MariaDB + Doris 做验证。
 
@@ -16,11 +16,11 @@
 ## 已实现
 
 - 数据源管理
-  - MySQL / Doris / StarRocks
+  - MySQL / SQL Server / Doris / StarRocks
   - 连接测试、库表字段元数据浏览
   - 密码 AES-GCM 加密存储
 - 同步任务
-  - 源端 MySQL，目标端 Doris / StarRocks
+  - 源端 MySQL / SQL Server，目标端 Doris / StarRocks
   - 启动方式：全量+增量、最新位点、指定 binlog file/pos、GTID、时间戳
   - 表映射：源库/源表 → 目标库/目标表
   - 批量映射：勾选表、统一目标库、表名前缀/后缀，也可以逐表改目标库
@@ -49,7 +49,7 @@ DTS/
 
 ## Docker Compose 部署
 
-当前服务已经可以一条命令启动，镜像内包含 Spring Boot 控制面、Flink 1.20.3 和 Flink CDC 3.6：
+当前服务已经可以一条命令启动，镜像内包含 Spring Boot 控制面、Flink 1.20.3 和 Flink CDC 3.7：
 
 ```bash
 cd /data/yisen/DTS
@@ -159,21 +159,22 @@ docker compose -f docker-compose.mysql8.yml up -d
 
 ### 4. 启动 Flink CDC（真实同步）
 
-需要 Flink 1.20.3 和 Flink CDC 3.6.0：
+需要 Flink 1.20.3 和 Flink CDC 3.7.0：
 
 ```bash
 cd /data/yisen/DTS/engine
 # Flink
 tar -xzf flink-1.20.3-bin-scala_2.12.tgz
 # Flink CDC
-tar -xzf flink-cdc-3.6.0-1.20-bin.tar.gz
+tar -xzf flink-cdc-3.7.0-1.20-bin.tar.gz
 
 # 关键：Flink 集群 lib 只放 flink-cdc-dist + MySQL JDBC 驱动
-cp flink-cdc-3.6.0-1.20/lib/flink-cdc-dist-3.6.0-1.20.jar flink-1.20.3/lib/
+cp flink-cdc-3.7.0-1.20/lib/flink-cdc-dist-3.7.0-1.20.jar flink-1.20.3/lib/
 cp ~/.m2/repository/com/mysql/mysql-connector-j/*/mysql-connector-j-*.jar flink-1.20.3/lib/
+cp ~/.m2/repository/com/microsoft/sqlserver/mssql-jdbc/12.8.1.jre11/mssql-jdbc-12.8.1.jre11.jar flink-1.20.3/lib/
 
 # pipeline connector 放在 CDC CLI 的 lib，由 CLI 打进任务
-cp cdc-connectors/*.jar flink-cdc-3.6.0-1.20/lib/
+cp cdc-connectors/*.jar flink-cdc-3.7.0-1.20/lib/
 
 # Flink 1.20 需要 parent-first，否则 CDC 公共类在 JobMaster 里找不到
 cat >> flink-1.20.3/conf/config.yaml <<'YAML'
@@ -248,9 +249,10 @@ Flink Web UI：http://127.0.0.1:8081
 
 ## 重要说明
 
-- **MySQL → MySQL 目标端**：Flink CDC 3.6 没有官方 JDBC pipeline sink，首版先聚焦 Doris/StarRocks。MySQL 同构同步建议后续用 Flink SQL `jdbc` sink 或自定义 DataStream sink 接入。
+- **MySQL → MySQL 目标端**：Flink CDC 3.7 没有官方 JDBC pipeline sink，首版先聚焦 Doris/StarRocks。MySQL 同构同步建议后续用 Flink SQL `jdbc` sink 或自定义 DataStream sink 接入。
+- **SQL Server 源**：需要 SQL Server Agent + CDC 开启；数据库只支持单个固定库，表名使用 `schema.table`（如 `dbo.orders`）。SQL Server 源默认 `schema-change.enabled=false`，不读取 DDL；启动方式只支持 `INITIAL` / `LATEST_OFFSET` / `TIMESTAMP`，不支持 binlog file/pos。运行中新表自动发现暂不支持。
 - **DDL 自动执行**：依赖 Flink CDC 的 `schema.change.behavior` 和 Doris/StarRocks connector 的 DDL 能力。删除表默认关闭；`drop.column` 建议在生产环境加审批或两阶段 rename。
-- **过滤条件**：`transform.filter` 在链路内过滤，不会下推到全量快照 SQL；大表按租户同步时，快照仍会全表扫描。Flink CDC 3.6 对 `tenant_id = 1001` 这类数字等值条件存在求值问题，控制面会自动改写成 `tenant_id >= 1001 AND tenant_id <= 1001`。批量过滤时，源表没有该字段（例如租户表没有 `tenant_id`）会自动跳过过滤，不会让任务失败。
+- **过滤条件**：`transform.filter` 在链路内过滤，不会下推到全量快照 SQL；大表按租户同步时，快照仍会全表扫描。Flink CDC 3.7 对 `tenant_id = 1001` 这类数字等值条件存在求值问题，控制面会自动改写成 `tenant_id >= 1001 AND tenant_id <= 1001`。批量过滤时，源表没有该字段（例如租户表没有 `tenant_id`）会自动跳过过滤，不会让任务失败。
 - **单机部署**：控制面 + Flink standalone 单机，checkpoint 建议备份到独立磁盘/NAS/S3；单机没有 HA。
 - **安全**：当前 Web 没有登录鉴权，默认只监听本机/内网使用；生产前需要加认证、HTTPS、权限和审计。
 

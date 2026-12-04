@@ -71,7 +71,7 @@ public class PipelineYamlBuilder {
                 transform.add(transformRule);
             }
         }
-        if (task.isAutoNewTables()) {
+        if (task.isAutoNewTables() && source.getType() != DbType.SQLSERVER) {
             String targetDb = StringUtilFallback(task.getNewTableTargetDatabase(), tables.get(0).getTargetDatabase());
             String prefix = task.getNewTablePrefix() == null ? "" : task.getNewTablePrefix();
             String suffix = task.getNewTableSuffix() == null ? "" : task.getNewTableSuffix();
@@ -97,17 +97,24 @@ public class PipelineYamlBuilder {
 
     private Map<String, Object> source(SyncTaskEntity task, DataSourceEntity source, List<TableMappingEntity> tables) {
         Map<String, Object> sourceMap = new LinkedHashMap<>();
-        sourceMap.put("type", "mysql");
+        boolean sqlServer = source.getType() == DbType.SQLSERVER;
+        sourceMap.put("type", sqlServer ? "sqlserver" : "mysql");
         sourceMap.put("hostname", source.getHost());
         sourceMap.put("port", source.getPort());
         sourceMap.put("username", source.getUsername());
         sourceMap.put("password", dataSourceService.password(source));
         sourceMap.put("tables", sourceTablePatterns(task, tables));
-        sourceMap.put("server-id", serverId(task));
-        sourceMap.put("scan.incremental.snapshot.chunk.size", 8192);
+        if (!sqlServer) {
+            sourceMap.put("server-id", serverId(task));
+            sourceMap.put("scan.incremental.snapshot.chunk.size", 8192);
+        } else {
+            sourceMap.put("schema-change.enabled", false);
+            sourceMap.put("jdbc.properties.encrypt", "false");
+            sourceMap.put("jdbc.properties.trustServerCertificate", "true");
+        }
         sourceMap.put("connection.pool.size", 8);
         sourceMap.put("scan.startup.mode", startupMode(task));
-        if (task.isAutoNewTables()) {
+        if (task.isAutoNewTables() && !sqlServer) {
             sourceMap.put("scan.binlog.newly-added-table.enabled", true);
         }
 

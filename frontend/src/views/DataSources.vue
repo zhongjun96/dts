@@ -27,10 +27,10 @@ const form = reactive(blankForm())
 const isOlap = computed(() => form.type === 'DORIS' || form.type === 'STARROCKS')
 
 function typeLabel(type) {
-  return { MYSQL: 'MySQL', DORIS: 'Doris', STARROCKS: 'StarRocks' }[type] || type
+  return { MYSQL: 'MySQL', SQLSERVER: 'SQL Server', DORIS: 'Doris', STARROCKS: 'StarRocks' }[type] || type
 }
 function typeTone(type) {
-  return { MYSQL: 'badge-blue', DORIS: 'badge-amber', STARROCKS: 'badge-green' }[type] || ''
+  return { MYSQL: 'badge-blue', SQLSERVER: 'badge-blue', DORIS: 'badge-amber', STARROCKS: 'badge-green' }[type] || ''
 }
 
 async function load() {
@@ -70,6 +70,9 @@ function onTypeChange() {
   if (isOlap.value) {
     form.port = 9030
     form.httpPort = 8030
+  } else if (form.type === 'SQLSERVER') {
+    form.port = 1433
+    form.httpPort = null
   } else {
     form.port = 3306
     form.httpPort = null
@@ -269,6 +272,7 @@ onMounted(load)
             <label>类型</label>
             <select v-model="form.type" class="select" @change="onTypeChange">
               <option value="MYSQL">MySQL（源）</option>
+              <option value="SQLSERVER">SQL Server（源）</option>
               <option value="DORIS">Apache Doris（目标）</option>
               <option value="STARROCKS">StarRocks（目标）</option>
             </select>

@@ -23,7 +23,7 @@
                                                 │
                      ┌──────────────────────────┼──────────────────────────┐
                      ▼                          ▼                          ▼
-             MySQL CDC Source            Transform / Route           Doris / StarRocks Sink
+             MySQL / SQL Server CDC Source            Transform / Route           Doris / StarRocks Sink
              （binlog + snapshot）       （过滤、改名、字段投影）      （Stream Load / Unique Key）
 ```
 
@@ -54,7 +54,7 @@
 ### 同步引擎（engine/）
 
 - Flink 1.20.3 standalone。
-- Flink CDC 3.6.0-1.20。
+- Flink CDC 3.7.0-1.20。
 - Pipeline connectors：
   - `flink-cdc-pipeline-connector-mysql`
   - `flink-cdc-pipeline-connector-doris`

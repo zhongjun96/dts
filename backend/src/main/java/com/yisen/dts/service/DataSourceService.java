@@ -100,6 +100,16 @@ public class DataSourceService {
     public String jdbcUrl(DataSourceEntity ds) {
         String database = ds.getDatabaseName() == null ? "" : ds.getDatabaseName();
         String base;
+        if (ds.getType() == DbType.SQLSERVER) {
+            base = "jdbc:sqlserver://" + ds.getHost() + ":" + ds.getPort()
+                    + ";databaseName=" + database
+                    + ";encrypt=false;trustServerCertificate=true;loginTimeout=8";
+            if (ds.getJdbcParams() != null && !ds.getJdbcParams().isBlank()) {
+                String params = ds.getJdbcParams().trim();
+                base += params.startsWith(";") ? params : ";" + params;
+            }
+            return base;
+        }
         if (ds.getType() == DbType.MYSQL) {
             base = "jdbc:mysql://" + ds.getHost() + ":" + ds.getPort() + "/" + database
                     + "?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai"
@@ -120,9 +130,13 @@ public class DataSourceService {
     public Connection openConnection(DataSourceEntity ds) throws SQLException {
         DriverManager.setLoginTimeout(8);
         try {
-            Class.forName("com.mysql.cj.jdbc.Driver");
+            if (ds.getType() == DbType.SQLSERVER) {
+                Class.forName("com.microsoft.sqlserver.jdbc.SQLServerDriver");
+            } else {
+                Class.forName("com.mysql.cj.jdbc.Driver");
+            }
         } catch (ClassNotFoundException e) {
-            throw new SQLException("MySQL driver not found", e);
+            throw new SQLException("JDBC driver not found", e);
         }
         return DriverManager.getConnection(jdbcUrl(ds), ds.getUsername(), password(ds));
     }
@@ -155,6 +169,9 @@ public class DataSourceService {
 
     public List<String> listDatabases(Long id) {
         DataSourceEntity ds = find(id);
+        if (ds.getType() == DbType.SQLSERVER) {
+            return listSqlServerDatabases(ds);
+        }
         try (Connection connection = openConnection(ds);
              Statement statement = connection.createStatement();
              ResultSet rs = statement.executeQuery("SHOW DATABASES")) {
@@ -176,6 +193,9 @@ public class DataSourceService {
         String db = (database == null || database.isBlank()) ? ds.getDatabaseName() : database;
         if (db == null || db.isBlank()) {
             throw new ApiException("请指定数据库");
+        }
+        if (ds.getType() == DbType.SQLSERVER) {
+            return listSqlServerTables(ds, db);
         }
         String sql = "SELECT TABLE_NAME, TABLE_ROWS, ENGINE, TABLE_COMMENT FROM information_schema.TABLES "
                 + "WHERE TABLE_SCHEMA = ? ORDER BY TABLE_NAME";
@@ -212,6 +232,9 @@ public class DataSourceService {
 
     public List<ColumnInfo> listColumns(Long id, String database, String table) {
         DataSourceEntity ds = find(id);
+        if (ds.getType() == DbType.SQLSERVER) {
+            return listSqlServerColumns(ds, database, table);
+        }
         String sql = "SELECT COLUMN_NAME, DATA_TYPE, COLUMN_TYPE, IS_NULLABLE, COLUMN_KEY, "
                 + "COLUMN_DEFAULT, ORDINAL_POSITION FROM information_schema.COLUMNS "
                 + "WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ? ORDER BY ORDINAL_POSITION";
@@ -229,6 +252,82 @@ public class DataSourceService {
                             rs.getString(1), rs.getString(2), rs.getString(3),
                             "YES".equalsIgnoreCase(rs.getString(4)), pk,
                             rs.getString(6), rs.getInt(7)));
+                }
+                return result;
+            }
+        } catch (Exception e) {
+            throw new ApiException("读取字段列表失败: " + e.getMessage());
+        }
+    }
+
+    private List<String> listSqlServerDatabases(DataSourceEntity ds) {
+        String sql = "SELECT name FROM sys.databases WHERE database_id > 4 ORDER BY name";
+        try (Connection connection = openConnection(ds);
+             Statement statement = connection.createStatement();
+             ResultSet rs = statement.executeQuery(sql)) {
+            List<String> result = new ArrayList<>();
+            while (rs.next()) result.add(rs.getString(1));
+            return result;
+        } catch (Exception e) {
+            throw new ApiException("读取数据库列表失败: " + e.getMessage());
+        }
+    }
+
+    private List<TableInfo> listSqlServerTables(DataSourceEntity ds, String database) {
+        String sql = "SELECT TABLE_SCHEMA + '.' + TABLE_NAME AS TABLE_NAME "
+                + "FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_CATALOG = ? AND TABLE_TYPE = 'BASE TABLE' "
+                + "AND TABLE_SCHEMA NOT IN ('cdc','sys','INFORMATION_SCHEMA') "
+                + "AND TABLE_NAME <> 'systranschemas' ORDER BY TABLE_SCHEMA, TABLE_NAME";
+        try (Connection connection = openConnection(ds);
+             PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, database);
+            try (ResultSet rs = ps.executeQuery()) {
+                List<TableInfo> result = new ArrayList<>();
+                while (rs.next()) result.add(new TableInfo(rs.getString(1), null, "TABLE", null));
+                return result;
+            }
+        } catch (Exception e) {
+            throw new ApiException("读取表列表失败: " + e.getMessage());
+        }
+    }
+
+    private List<ColumnInfo> listSqlServerColumns(DataSourceEntity ds, String database, String table) {
+        String schema = "dbo";
+        String tableName = table;
+        int dot = table.indexOf('.');
+        if (dot > 0) {
+            schema = table.substring(0, dot);
+            tableName = table.substring(dot + 1);
+        }
+        String pkSql = "SELECT k.COLUMN_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS t "
+                + "JOIN INFORMATION_SCHEMA.KEY_COLUMN_USAGE k "
+                + "ON t.CONSTRAINT_NAME = k.CONSTRAINT_NAME AND t.TABLE_SCHEMA = k.TABLE_SCHEMA "
+                + "WHERE t.CONSTRAINT_TYPE = 'PRIMARY KEY' AND k.TABLE_CATALOG = ? "
+                + "AND k.TABLE_SCHEMA = ? AND k.TABLE_NAME = ?";
+        String colSql = "SELECT COLUMN_NAME, DATA_TYPE, DATA_TYPE, IS_NULLABLE, COLUMN_DEFAULT, ORDINAL_POSITION "
+                + "FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_CATALOG = ? AND TABLE_SCHEMA = ? AND TABLE_NAME = ? "
+                + "ORDER BY ORDINAL_POSITION";
+        try (Connection connection = openConnection(ds);
+             PreparedStatement pk = connection.prepareStatement(pkSql);
+             PreparedStatement cols = connection.prepareStatement(colSql)) {
+            pk.setString(1, database);
+            pk.setString(2, schema);
+            pk.setString(3, tableName);
+            java.util.Set<String> primaryKeys = new java.util.HashSet<>();
+            try (ResultSet rs = pk.executeQuery()) {
+                while (rs.next()) primaryKeys.add(rs.getString(1).toUpperCase());
+            }
+            cols.setString(1, database);
+            cols.setString(2, schema);
+            cols.setString(3, tableName);
+            try (ResultSet rs = cols.executeQuery()) {
+                List<ColumnInfo> result = new ArrayList<>();
+                while (rs.next()) {
+                    String name = rs.getString(1);
+                    result.add(new ColumnInfo(name, rs.getString(2), rs.getString(3),
+                            "YES".equalsIgnoreCase(rs.getString(4)),
+                            primaryKeys.contains(name.toUpperCase()),
+                            rs.getString(5), rs.getInt(6)));
                 }
                 return result;
             }

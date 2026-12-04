@@ -168,3 +168,19 @@ PROPERTIES ("enable_unique_key_merge_on_write" = "true")
 - 任务 FAILED/CANCELED 时把 root exception 写入 `lastError`，Web 详情页可见。
 - 任务日志：`logs/task-<id>.log`。
 - Flink UI：`http://127.0.0.1:8081`。
+
+
+## 11. SQL Server 源
+
+SQL Server 使用 Flink CDC SQL Server pipeline connector，原理与 MySQL 不同：
+
+- 前置条件：SQL Server Agent 运行；数据库和表已开启 CDC。
+- 源配置使用 `type: sqlserver`。
+- `tables` 格式是 `database.schema.table`，数据库只支持单个固定库。
+- 表名在 Web 里显示为 `schema.table`，例如 `dbo.orders`。
+- 当前默认 `schema-change.enabled=false`，不读取 DDL；适合历史库、后续无结构变更的场景。
+- 启动方式支持 `INITIAL`、`LATEST_OFFSET`、`TIMESTAMP`，不支持 binlog file/pos。
+- 运行中新表自动发现暂不支持；已有表可以正常全量+增量。
+- SQL Server JDBC 需要 `encrypt=false` / `trustServerCertificate=true`，控制面会自动写入 pipeline。
+
+SQL Server 的 CDC 表空间在 `cdc` schema 下，元数据浏览会过滤 `cdc`、`sys`、`INFORMATION_SCHEMA`，只显示业务表。

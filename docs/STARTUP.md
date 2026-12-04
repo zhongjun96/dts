@@ -39,7 +39,7 @@ docker compose down
 
 说明：
 
-- 镜像内包含 Spring Boot、Flink 1.20.3、Flink CDC 3.6。
+- 镜像内包含 Spring Boot、Flink 1.20.3、Flink CDC 3.7。
 - 使用 host 网络，直接监听 18080/8081。
 - `data/` 和 `logs/` 挂载到容器，H2 元数据库、pipeline YAML、checkpoint、日志保留。
 - 容器内存限制 8GB。
@@ -125,6 +125,26 @@ docker compose -f docker-compose.test.yml up -d mysql-source mysql-target
 - 源：`13306`
 - 目标：`13307`
 
+### SQL Server
+
+```bash
+# 镜像约 1.61GB，可用 dpull
+dpull mcr.microsoft.com/mssql/server:2022-latest
+
+cd /data/yisen/DTS/docker
+MSSQL_SA_PASSWORD='your-password' \
+  docker compose -f docker-compose.mssql.yml up -d
+
+# 初始化 demo_mssql、业务表并开启 CDC
+MSSQL_SA_PASSWORD='your-password' ../scripts/mssql-init.sh
+```
+
+要求：
+
+- `MSSQL_AGENT_ENABLED=true`
+- 数据库和表执行 `sp_cdc_enable_db` / `sp_cdc_enable_table`
+- 连接参数 `encrypt=false;trustServerCertificate=true`
+
 ### Doris
 
 ```bash
@@ -168,7 +188,7 @@ java -jar backend/target/dts.jar
 
 Flink 集群需要：
 
-- `flink-cdc-dist-3.6.0-1.20.jar` 在 `$FLINK_HOME/lib`
+- `flink-cdc-dist-3.7.0-1.20.jar` 在 `$FLINK_HOME/lib`
 - MySQL JDBC 驱动在 `$FLINK_HOME/lib`
 - pipeline connectors 在 Flink CDC CLI 的 `lib`
 - `classloader.resolve-order: parent-first`

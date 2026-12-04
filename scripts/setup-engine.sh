@@ -7,7 +7,7 @@ mkdir -p "$ENGINE"
 cd "$ENGINE"
 
 FLINK_VERSION="1.20.3"
-CDC_VERSION="3.6.0-1.20"
+CDC_VERSION="3.7.0-1.20"
 MAVEN="https://repo.maven.apache.org/maven2/org/apache/flink"
 ALIYUN="https://mirrors.aliyun.com/apache/flink"
 
@@ -21,7 +21,7 @@ fi
 if [[ ! -d "flink-cdc-$CDC_VERSION" ]]; then
   echo "downloading Flink CDC $CDC_VERSION ..."
   curl -L --retry 3 -o "flink-cdc-$CDC_VERSION-bin.tar.gz" \
-    "$ALIYUN/flink-cdc-3.6.0/flink-cdc-$CDC_VERSION-bin.tar.gz"
+    "$ALIYUN/flink-cdc-3.7.0/flink-cdc-$CDC_VERSION-bin.tar.gz"
   tar -xzf "flink-cdc-$CDC_VERSION-bin.tar.gz"
 fi
 
@@ -29,7 +29,8 @@ mkdir -p cdc-connectors
 for artifact in \
   flink-cdc-pipeline-connector-mysql \
   flink-cdc-pipeline-connector-doris \
-  flink-cdc-pipeline-connector-starrocks; do
+  flink-cdc-pipeline-connector-starrocks \
+  flink-cdc-pipeline-connector-sqlserver; do
   jar="$artifact-$CDC_VERSION.jar"
   if [[ ! -s "cdc-connectors/$jar" ]]; then
     echo "downloading $artifact ..."
@@ -43,6 +44,11 @@ cp "flink-cdc-$CDC_VERSION/lib/flink-cdc-dist-$CDC_VERSION.jar" "flink-$FLINK_VE
 
 echo "installing pipeline connectors into CDC CLI lib ..."
 cp cdc-connectors/*.jar "flink-cdc-$CDC_VERSION/lib/"
+
+if [[ ! -s "flink-$FLINK_VERSION/lib/mssql-jdbc-12.8.1.jre11.jar" ]]; then
+  curl -L --retry 3 -o "flink-$FLINK_VERSION/lib/mssql-jdbc-12.8.1.jre11.jar" \
+    "https://repo.maven.apache.org/maven2/com/microsoft/sqlserver/mssql-jdbc/12.8.1.jre11/mssql-jdbc-12.8.1.jre11.jar"
+fi
 
 if [[ ! -s "flink-$FLINK_VERSION/lib/mysql-connector-j-9.7.0.jar" ]]; then
   curl -L --retry 3 -o "flink-$FLINK_VERSION/lib/mysql-connector-j-9.7.0.jar" \

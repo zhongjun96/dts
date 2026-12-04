@@ -4,7 +4,7 @@ set -euo pipefail
 DTS_HOME="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-17-openjdk-amd64}"
 FLINK_HOME="${FLINK_HOME:-$DTS_HOME/engine/flink-1.20.3}"
-CDC_HOME="${CDC_HOME:-$DTS_HOME/engine/flink-cdc-3.6.0-1.20}"
+CDC_HOME="${CDC_HOME:-$DTS_HOME/engine/flink-cdc-3.7.0-1.20}"
 
 TASK_ID="${1:?task id required}"
 YAML="${2:?pipeline yaml required}"

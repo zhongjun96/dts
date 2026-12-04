@@ -49,9 +49,10 @@ const blankForm = () => ({
 })
 const form = reactive(blankForm())
 
-const mysqlSources = computed(() => datasources.value.filter((d) => d.type === 'MYSQL'))
-const targets = computed(() => datasources.value.filter((d) => d.type !== 'MYSQL'))
+const mysqlSources = computed(() => datasources.value.filter((d) => d.type === 'MYSQL' || d.type === 'SQLSERVER'))
+const targets = computed(() => datasources.value.filter((d) => d.type === 'DORIS' || d.type === 'STARROCKS'))
 const source = computed(() => datasources.value.find((d) => d.id === form.sourceId))
+const isSqlServerSource = computed(() => source.value?.type === 'SQLSERVER')
 const target = computed(() => datasources.value.find((d) => d.id === form.targetId))
 const ddlBehaviorHint = computed(() => ({
   TRY_EVOLVE: '推荐：尽量执行 DDL；目标端不支持时容忍并继续，可能出现少量结构差异。',
@@ -61,7 +62,7 @@ const ddlBehaviorHint = computed(() => ({
 }[form.schemaChangeBehavior] || ''))
 
 function typeLabel(type) {
-  return { MYSQL: 'MySQL', DORIS: 'Doris', STARROCKS: 'StarRocks' }[type] || type
+  return { MYSQL: 'MySQL', SQLSERVER: 'SQL Server', DORIS: 'Doris', STARROCKS: 'StarRocks' }[type] || type
 }
 function typeTone(type) {
   return { MYSQL: 'badge-blue', DORIS: 'badge-amber', STARROCKS: 'badge-green' }[type] || ''
@@ -313,6 +314,11 @@ function targetDbFor(tableName) {
   return batch.targets[tableName] || batch.targetDb || batch.sourceDb
 }
 
+function tableBaseName(name) {
+  const index = name.indexOf('.')
+  return index >= 0 ? name.substring(index + 1) : name
+}
+
 function applyBatch() {
   const existing = new Set(form.tableMappings.map((m) => `${m.sourceDatabase}.${m.sourceTable}`))
   for (const table of batch.tables) {
@@ -323,7 +329,7 @@ function applyBatch() {
       sourceDatabase: batch.sourceDb,
       sourceTable: table.name,
       targetDatabase: targetDbFor(table.name),
-      targetTable: `${batch.prefix}${table.name}${batch.suffix}`,
+      targetTable: `${batch.prefix}${tableBaseName(table.name)}${batch.suffix}`,
       filterCondition: batch.filter,
       keyColumns: '',
       enabled: true,
@@ -410,12 +416,12 @@ onMounted(load)
             <select v-model="form.startupMode" class="select">
               <option value="INITIAL">全量 + 增量（自动切换）</option>
               <option value="LATEST_OFFSET">仅从最新位点增量</option>
-              <option value="SPECIFIC_OFFSET">从指定 binlog 位点增量</option>
+              <option value="SPECIFIC_OFFSET" :disabled="isSqlServerSource">从指定 binlog 位点增量</option>
               <option value="TIMESTAMP">从指定时间戳增量</option>
             </select>
           </div>
           <div class="field">
-            <label>源数据源（MySQL）</label>
+            <label>源数据源（MySQL / SQL Server）</label>
             <select v-model="form.sourceId" class="select">
               <option :value="null" disabled>请选择</option>
               <option v-for="ds in mysqlSources" :key="ds.id" :value="ds.id">{{ ds.name }} · {{ ds.host }}:{{ ds.port }}</option>
@@ -489,7 +495,8 @@ onMounted(load)
 
         <div class="section">
           <div class="section-title">新表自动同步</div>
-          <label class="checkbox"><input type="checkbox" v-model="form.autoNewTables" /> 运行中新建的表自动纳入同步（按下面的目标库和前后缀自动映射）</label>
+          <label class="checkbox"><input type="checkbox" v-model="form.autoNewTables" :disabled="isSqlServerSource" /> 运行中新建的表自动纳入同步（按下面的目标库和前后缀自动映射）</label>
+          <div v-if="isSqlServerSource" class="hint">SQL Server 首版暂不支持运行中新表自动发现；已有表可以正常同步。</div>
           <div v-if="form.autoNewTables" class="grid grid-4" style="margin-top: 10px">
             <div class="field">
               <label>新表目标库</label>

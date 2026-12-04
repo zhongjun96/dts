@@ -96,8 +96,21 @@ public class TaskService {
                 .orElseThrow(() -> new ApiException("源数据源不存在: " + request.sourceId()));
         DataSourceEntity target = dataSourceRepository.findById(request.targetId())
                 .orElseThrow(() -> new ApiException("目标数据源不存在: " + request.targetId()));
-        if (source.getType() != DbType.MYSQL) {
-            throw new ApiException("首版源端只支持 MySQL");
+        if (!source.getType().isSource()) {
+            throw new ApiException("源端只支持 MySQL / SQL Server");
+        }
+        if (source.getType() == DbType.SQLSERVER && request.startupMode() == StartupMode.SPECIFIC_OFFSET) {
+            throw new ApiException("SQL Server 不支持按 binlog file/pos 启动，请使用全量+增量、最新位点或时间戳");
+        }
+        if (source.getType() == DbType.SQLSERVER && request.autoNewTables()) {
+            throw new ApiException("SQL Server 首版暂不支持运行中新表自动发现；已有表可以正常同步");
+        }
+        if (source.getType() == DbType.SQLSERVER) {
+            long dbCount = request.tableMappings().stream()
+                    .map(TableMappingRequest::sourceDatabase).distinct().count();
+            if (dbCount > 1) {
+                throw new ApiException("SQL Server 源只支持单个固定数据库，请把所有表放在同一个库下");
+            }
         }
         if (request.sourceId().equals(request.targetId())) {
             throw new ApiException("源和目标不能是同一个数据源");

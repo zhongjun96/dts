@@ -1,11 +1,11 @@
 # Yisen DTS 验证报告
 
-日期：2026-11-27  
+日期：2026-12-04  
 环境：ser5，16C / 28GB，Docker 29.10  
 控制面：Spring Boot 3.5.16 + H2，`http://127.0.0.1:18080`  
 Flink：1.20.3 standalone，`http://127.0.0.1:8081`  
-Flink CDC：3.6.0-1.20  
-源库：MariaDB 10.11（`127.0.0.1:13306`）和 MySQL 8.0.42（`127.0.0.1:13316`），库 `demo`  
+Flink CDC：MySQL/Doris 验证用 3.6.0-1.20；SQL Server 验证用 3.7.0-1.20  
+源库：MariaDB 10.11（`127.0.0.1:13306`）、MySQL 8.0.42（`127.0.0.1:13316`）、SQL Server 2022（`127.0.0.1:1433`）  
 目标库：Apache Doris 4.0.3（all-in-one slim），`127.0.0.1:9030` / `8030`
 
 ## 一、结论
@@ -74,6 +74,12 @@ Flink CDC：3.6.0-1.20
 | 37 | 新表新增字段 | 通过 | `D.extra` 自动加列，插入值 `x3` 正确 |
 | 38 | 已有表新增字段 | 通过 | `A.extra_a` 自动加列，更新值 `ea1` 正确 |
 | 39 | Rename 列数据对齐 | 通过 | `D.name` → `name_new`，d1/d2/d3/d4 值仍正确 |
+| 40 | SQL Server 全量快照 | 通过 | `dbo.orders` 5000 行，目标 tenant 1001 1666 行 |
+| 41 | SQL Server 增量 INSERT/UPDATE/DELETE | 通过 | 9000001 插入、改 999.99、删除均同步 |
+| 42 | SQL Server 租户过滤 | 通过 | tenant 1002 插入不进目标 |
+| 43 | SQL Server 元数据 | 通过 | 库/表/字段读取正常，过滤 cdc/sys 系统表 |
+| 44 | SQL Server DDL | 不启用 | `schema-change.enabled=false`，按历史库处理 |
+| 45 | Flink CDC 3.7 兼容 MySQL 8 | 通过 | 升级 3.7 后重跑 task 10，`ods_mysql8.orders` 仍为 16666 行，只有 tenant 1001 |
 
 ## 三、关键数据
 
@@ -195,6 +201,46 @@ Rename 列：
 D.name -> D.name_new
 Doris new_D.name_new：d1/d2/d3/d4 全部保留，没有错列
 ```
+
+### SQL Server 源
+
+环境：
+
+```text
+SQL Server 2022
+数据库：demo_mssql
+Flink CDC 3.7.0-1.20
+Doris 4.0.3
+```
+
+结果：
+
+```text
+源 dbo.orders                  : 5000 行
+目标 ods_mssql.orders          : 1666 行（tenant_id=1001）
+源 dbo.customers               : 1000 行
+目标 ods_mssql.customers       : 1000 行
+源 dbo.ddl_test                : 3 行
+目标 ods_mssql.ddl_test        : 3 行
+```
+
+增量：
+
+```text
+INSERT id=9000001 tenant=1001 -> 目标可见
+UPDATE amount=999.99           -> 目标可见
+DELETE id=9000001              -> 目标删除
+INSERT tenant=1002             -> 被过滤
+```
+
+SQL Server 前置条件：
+
+- SQL Server Agent 运行
+- `sp_cdc_enable_db`
+- `sp_cdc_enable_table`
+- 连接加 `encrypt=false;trustServerCertificate=true`
+
+SQL Server 首版不读取 DDL：`schema-change.enabled=false`。元数据浏览过滤 `cdc`、`sys`、`INFORMATION_SCHEMA`。
 
 ### 无过滤字段的表
 
