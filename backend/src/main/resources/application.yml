@@ -4,9 +4,9 @@ server:
 
 spring:
   application:
-    name: yisen-dts
+    name: dts
   datasource:
-    url: ${DTS_DB_URL:jdbc:h2:file:/data/yisen/DTS/data/dts;MODE=MySQL;AUTO_SERVER=TRUE}
+    url: ${DTS_DB_URL:jdbc:h2:file:/data/dts/data/dts;MODE=MySQL;AUTO_SERVER=TRUE}
     username: ${DTS_DB_USER:sa}
     password: ${DTS_DB_PASSWORD:}
     driver-class-name: ${DTS_DB_DRIVER:org.h2.Driver}
@@ -37,13 +37,13 @@ management:
       show-details: always
 
 dts:
-  data-dir: ${DTS_DATA_DIR:/data/yisen/DTS/data}
-  pipeline-dir: ${DTS_PIPELINE_DIR:/data/yisen/DTS/data/pipelines}
-  log-dir: ${DTS_LOG_DIR:/data/yisen/DTS/logs}
-  secret-file: ${DTS_SECRET_FILE:/data/yisen/DTS/data/secret.key}
+  data-dir: ${DTS_DATA_DIR:/data/dts/data}
+  pipeline-dir: ${DTS_PIPELINE_DIR:/data/dts/data/pipelines}
+  log-dir: ${DTS_LOG_DIR:/data/dts/logs}
+  secret-file: ${DTS_SECRET_FILE:/data/dts/data/secret.key}
   runner:
     mode: ${DTS_RUNNER_MODE:mock}
-    command: ${DTS_RUNNER_COMMAND:/data/yisen/DTS/scripts/run-pipeline.sh}
+    command: ${DTS_RUNNER_COMMAND:/data/dts/scripts/run-pipeline.sh}
   flink:
     rest-url: ${DTS_FLINK_REST_URL:http://127.0.0.1:8081}
   cors:
@@ -52,9 +52,9 @@ dts:
 logging:
   level:
     root: INFO
-    com.yisen.dts: INFO
+    com.zhongjun.dts: INFO
   file:
-    name: ${DTS_LOG_DIR:/data/yisen/DTS/logs}/dts.log
+    name: ${DTS_LOG_DIR:/data/dts/logs}/dts.log
   logback:
     rollingpolicy:
       max-file-size: 50MB

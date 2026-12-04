@@ -11,11 +11,11 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.yisen</groupId>
+    <groupId>com.zhongjun</groupId>
     <artifactId>dts</artifactId>
     <version>0.1.0</version>
-    <name>yisen-dts</name>
-    <description>Yisen Data Transmission Service</description>
+    <name>dts</name>
+    <description>DTS Data Transmission Service</description>
 
     <properties>
         <java.version>17</java.version>

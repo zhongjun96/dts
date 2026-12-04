@@ -1,4 +1,4 @@
-name: yisen-dts-starrocks
+name: dts-starrocks
 
 services:
   starrocks:

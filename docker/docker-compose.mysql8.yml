@@ -1,4 +1,4 @@
-name: yisen-dts-mysql8
+name: dts-mysql8
 
 services:
   mysql8-source:

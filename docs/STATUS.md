@@ -5,7 +5,7 @@
 ## Docker Compose
 
 ```bash
-cd /data/yisen/DTS
+cd /data/dts
 docker compose up -d --build
 # Web: http://127.0.0.1:18080
 # Flink: http://127.0.0.1:8081

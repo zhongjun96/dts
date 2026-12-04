@@ -11,7 +11,7 @@ COPY engine/flink-1.20.3 /app/engine/flink-1.20.3
 COPY engine/flink-cdc-3.7.0-1.20 /app/engine/flink-cdc-3.7.0-1.20
 
 RUN chmod +x /app/scripts/*.sh \
-    && mkdir -p /data/yisen/DTS/data /data/yisen/DTS/logs
+    && mkdir -p /data/dts/data /data/dts/logs
 
 EXPOSE 18080 8081
 

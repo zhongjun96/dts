@@ -1,4 +1,4 @@
-# Yisen DTS 验证报告
+# DTS 验证报告
 
 日期：2026-12-04  
 环境：ser5，16C / 28GB，Docker 29.10  
@@ -329,11 +329,11 @@ docker run -d --name dts-doris --network host --privileged \
   -lc 'bash /usr/local/bin/entry_point.sh; tail -f /dev/null'
 
 # MySQL 8 测试环境
-cd /data/yisen/DTS/docker
+cd /data/dts/docker
 docker compose -f docker-compose.mysql8.yml up -d
 
 # 控制面（真实 Flink CDC）
-cd /data/yisen/DTS
+cd /data/dts
 DTS_RUNNER_MODE=flink-cdc java -jar backend/target/dts.jar
 ```
 

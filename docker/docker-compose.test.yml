@@ -1,4 +1,4 @@
-name: yisen-dts-test
+name: dts-test
 
 services:
   mysql-source:

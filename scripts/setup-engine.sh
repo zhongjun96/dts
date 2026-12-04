@@ -59,7 +59,7 @@ CONF="flink-$FLINK_VERSION/conf/config.yaml"
 if ! grep -q "org.apache.flink.cdc" "$CONF"; then
   cat >> "$CONF" <<'YAML'
 
-# ---- Yisen DTS local test overrides ----
+# ---- DTS local test overrides ----
 jobmanager.memory.process.size: 1600m
 taskmanager.memory.process.size: 4096m
 taskmanager.numberOfTaskSlots: 4

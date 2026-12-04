@@ -1,4 +1,4 @@
-# Yisen DTS
+# DTS
 
 单机版数据同步服务（MVP）：MySQL / SQL Server → Doris / StarRocks，基于 Flink CDC。
 
@@ -52,7 +52,7 @@ DTS/
 当前服务已经可以一条命令启动，镜像内包含 Spring Boot 控制面、Flink 1.20.3 和 Flink CDC 3.7：
 
 ```bash
-cd /data/yisen/DTS
+cd /data/dts
 
 # 推荐：构建前端/后端并启动
 scripts/build-and-up.sh
@@ -86,10 +86,10 @@ docker compose down
 ### 1. 构建
 
 ```bash
-cd /data/yisen/DTS/backend
+cd /data/dts/backend
 mvn -DskipTests package
 
-cd /data/yisen/DTS/frontend
+cd /data/dts/frontend
 npm install
 npm run build
 ```
@@ -99,7 +99,7 @@ npm run build
 ### 2. 启动控制面
 
 ```bash
-cd /data/yisen/DTS
+cd /data/dts
 java -jar backend/target/dts.jar
 ```
 
@@ -110,7 +110,7 @@ java -jar backend/target/dts.jar
 ### 3. 启动测试环境
 
 ```bash
-cd /data/yisen/DTS/docker
+cd /data/dts/docker
 docker compose -f docker-compose.test.yml up -d
 ```
 
@@ -151,7 +151,7 @@ MYSQL_INIT_FILE=init-mariadb.sql \
 # 用渡渡鸟快照拉取 MySQL 8
 dpull mysql:8.0
 
-cd /data/yisen/DTS/docker
+cd /data/dts/docker
 docker compose -f docker-compose.mysql8.yml up -d
 ```
 
@@ -162,7 +162,7 @@ docker compose -f docker-compose.mysql8.yml up -d
 需要 Flink 1.20.3 和 Flink CDC 3.7.0：
 
 ```bash
-cd /data/yisen/DTS/engine
+cd /data/dts/engine
 # Flink
 tar -xzf flink-1.20.3-bin-scala_2.12.tgz
 # Flink CDC
@@ -192,7 +192,7 @@ flink-1.20.3/bin/start-cluster.sh
 然后以真实模式启动控制面：
 
 ```bash
-cd /data/yisen/DTS
+cd /data/dts
 DTS_RUNNER_MODE=flink-cdc java -jar backend/target/dts.jar
 ```
 

@@ -1,4 +1,4 @@
-name: yisen-dts-mssql
+name: dts-mssql
 
 services:
   mssql:

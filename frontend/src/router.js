@@ -16,7 +16,7 @@ const router = createRouter({
 })
 
 router.afterEach((to) => {
-  document.title = `${to.meta.title || 'DTS'} · Yisen DTS`
+  document.title = `${to.meta.title || 'DTS'} · DTS`
 })
 
 export default router

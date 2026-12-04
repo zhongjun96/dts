@@ -11,7 +11,7 @@
 ## 2. 一键 Docker Compose
 
 ```bash
-cd /data/yisen/DTS
+cd /data/dts
 
 # 首次构建：前端 + 后端 + 镜像
 scripts/build-and-up.sh
@@ -56,10 +56,10 @@ scripts/setup-engine.sh
 | `DTS_RUNNER_MODE` | `mock` | `mock` 或 `flink-cdc` |
 | `DTS_RUNNER_COMMAND` | `scripts/run-pipeline.sh` | 提交 pipeline 的命令 |
 | `DTS_FLINK_REST_URL` | `http://127.0.0.1:8081` | Flink REST |
-| `DTS_DATA_DIR` | `/data/yisen/DTS/data` | 元数据库、pipeline、密钥 |
-| `DTS_LOG_DIR` | `/data/yisen/DTS/logs` | 日志 |
-| `DTS_PIPELINE_DIR` | `/data/yisen/DTS/data/pipelines` | YAML 输出 |
-| `DTS_SECRET_FILE` | `/data/yisen/DTS/data/secret.key` | 密码加密密钥 |
+| `DTS_DATA_DIR` | `/data/dts/data` | 元数据库、pipeline、密钥 |
+| `DTS_LOG_DIR` | `/data/dts/logs` | 日志 |
+| `DTS_PIPELINE_DIR` | `/data/dts/data/pipelines` | YAML 输出 |
+| `DTS_SECRET_FILE` | `/data/dts/data/secret.key` | 密码加密密钥 |
 
 `docker-compose.yml` 已经按真实模式配置 `DTS_RUNNER_MODE=flink-cdc`。
 
@@ -68,7 +68,7 @@ scripts/setup-engine.sh
 ### 后端
 
 ```bash
-cd /data/yisen/DTS/backend
+cd /data/dts/backend
 mvn spring-boot:run
 # 或
 mvn -DskipTests package
@@ -80,7 +80,7 @@ java -jar target/dts.jar
 ### 前端
 
 ```bash
-cd /data/yisen/DTS/frontend
+cd /data/dts/frontend
 npm install
 npm run dev
 ```
@@ -90,7 +90,7 @@ npm run dev
 ### 前端构建到后端
 
 ```bash
-cd /data/yisen/DTS/frontend
+cd /data/dts/frontend
 npm run build
 ```
 
@@ -102,7 +102,7 @@ npm run build
 
 ```bash
 dpull mysql:8.0
-cd /data/yisen/DTS/docker
+cd /data/dts/docker
 docker compose -f docker-compose.mysql8.yml up -d
 ```
 
@@ -114,7 +114,7 @@ docker compose -f docker-compose.mysql8.yml up -d
 ### MariaDB（MySQL 8 镜像不可用时）
 
 ```bash
-cd /data/yisen/DTS/docker
+cd /data/dts/docker
 MYSQL_IMAGE=docker.1ms.run/library/mariadb:10.11 \
 MYSQL_INIT_FILE=init-mariadb.sql \
 docker compose -f docker-compose.test.yml up -d mysql-source mysql-target
@@ -131,7 +131,7 @@ docker compose -f docker-compose.test.yml up -d mysql-source mysql-target
 # 镜像约 1.61GB，可用 dpull
 dpull mcr.microsoft.com/mssql/server:2022-latest
 
-cd /data/yisen/DTS/docker
+cd /data/dts/docker
 MSSQL_SA_PASSWORD='your-password' \
   docker compose -f docker-compose.mssql.yml up -d
 
@@ -182,7 +182,7 @@ Doris 端口：
 ```bash
 export DTS_RUNNER_MODE=flink-cdc
 export DTS_FLINK_REST_URL=http://flink-host:8081
-export DTS_RUNNER_COMMAND=/data/yisen/DTS/scripts/run-pipeline.sh
+export DTS_RUNNER_COMMAND=/data/dts/scripts/run-pipeline.sh
 java -jar backend/target/dts.jar
 ```
 
@@ -220,7 +220,7 @@ docker rm -f dts-doris
 
 ```bash
 docker compose ps
-docker logs yisen-dts
+docker logs dts
 curl http://127.0.0.1:18080/api/health
 ```
 

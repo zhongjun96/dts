@@ -4,7 +4,7 @@ import { useRoute } from 'vue-router'
 import ToastHost from './components/ToastHost.vue'
 
 const route = useRoute()
-const title = computed(() => route.meta.title || 'Yisen DTS')
+const title = computed(() => route.meta.title || 'DTS')
 </script>
 
 <template>
@@ -13,7 +13,7 @@ const title = computed(() => route.meta.title || 'Yisen DTS')
       <div class="brand">
         <div class="brand-mark">DTS</div>
         <div>
-          <div class="brand-name">Yisen DTS</div>
+          <div class="brand-name">DTS</div>
           <div class="brand-sub">Data Transmission Service</div>
         </div>
       </div>
@@ -42,7 +42,7 @@ const title = computed(() => route.meta.title || 'Yisen DTS')
     <main class="main">
       <header class="topbar">
         <div>
-          <div class="eyebrow">YISEN · DATA PLATFORM</div>
+          <div class="eyebrow">DTS · DATA PLATFORM</div>
           <h1>{{ title }}</h1>
         </div>
         <div class="topbar-right">

@@ -111,7 +111,7 @@ STOPPED
 docker compose up -d --build
 ```
 
-一个 `yisen-dts` 容器内包含：
+一个 `dts` 容器内包含：
 
 - Spring Boot 控制面
 - Flink JobManager / TaskManager
