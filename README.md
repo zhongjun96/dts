@@ -148,7 +148,6 @@ MYSQL_INIT_FILE=init-mariadb.sql \
 ### 3.1 MySQL 8 测试环境
 
 ```bash
-# 用渡渡鸟快照拉取 MySQL 8
 docker pull mysql:8.0
 
 cd /data/dts/docker

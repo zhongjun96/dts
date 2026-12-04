@@ -307,8 +307,8 @@ DISTRIBUTED BY HASH(`id`) BUCKETS AUTO
 ## 五、环境限制
 
 - MySQL → MySQL 目标端未实现。
-- MySQL 8 通过 `docker pull mysql:8.0` 拉取（渡渡鸟快照 771.51MB，本地镜像 1.06GB），已用 MySQL 8.0.42 完成全量、增量、过滤、DDL、POS 验证。
-- Doris 镜像拉取很慢：`apache/doris:2.1.9-all` 6.77GB；本次使用 `4.0.3-all-slim` 2.04GB，通过渡渡鸟 SWR 慢速拉取完成。
+- MySQL 8 通过 `docker pull mysql:8.0` 拉取，已用 MySQL 8.0.42 完成全量、增量、过滤、DDL、POS 验证。
+- Doris 镜像使用 `4.0.3-all-slim`（约 2.04GB），体积比 `2.1.9-all` 小很多。
 - Doris all-in-one 需要：
   - `vm.max_map_count=2000000`
   - 关闭 swap
