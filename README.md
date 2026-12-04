@@ -117,7 +117,7 @@ docker compose -f docker-compose.test.yml up -d
 如果 Docker Hub 的 MySQL 镜像拉取失败，可以用 MariaDB 作为本地验证源（仅测试用）：
 
 ```bash
-MYSQL_IMAGE=docker.1ms.run/library/mariadb:10.11 \
+MYSQL_IMAGE=mariadb:10.11 \
 MYSQL_INIT_FILE=init-mariadb.sql \
   docker compose -f docker-compose.test.yml up -d
 ```
@@ -149,7 +149,7 @@ MYSQL_INIT_FILE=init-mariadb.sql \
 
 ```bash
 # 用渡渡鸟快照拉取 MySQL 8
-dpull mysql:8.0
+docker pull mysql:8.0
 
 cd /data/dts/docker
 docker compose -f docker-compose.mysql8.yml up -d

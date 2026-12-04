@@ -52,7 +52,7 @@ dts:
 logging:
   level:
     root: INFO
-    com.zhongjun.dts: INFO
+    com.zj.dts: INFO
   file:
     name: ${DTS_LOG_DIR:/data/dts/logs}/dts.log
   logback:

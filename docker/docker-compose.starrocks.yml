@@ -2,7 +2,7 @@ name: dts-starrocks
 
 services:
   starrocks:
-    image: docker.1ms.run/starrocks/allin1-ubuntu:3.0-latest
+    image: starrocks/allin1-ubuntu:3.0-latest
     container_name: dts-starrocks
     restart: unless-stopped
     privileged: true

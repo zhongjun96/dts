@@ -101,7 +101,7 @@ npm run build
 ### MySQL 8
 
 ```bash
-dpull mysql:8.0
+docker pull mysql:8.0
 cd /data/dts/docker
 docker compose -f docker-compose.mysql8.yml up -d
 ```
@@ -115,7 +115,7 @@ docker compose -f docker-compose.mysql8.yml up -d
 
 ```bash
 cd /data/dts/docker
-MYSQL_IMAGE=docker.1ms.run/library/mariadb:10.11 \
+MYSQL_IMAGE=mariadb:10.11 \
 MYSQL_INIT_FILE=init-mariadb.sql \
 docker compose -f docker-compose.test.yml up -d mysql-source mysql-target
 ```
@@ -128,8 +128,8 @@ docker compose -f docker-compose.test.yml up -d mysql-source mysql-target
 ### SQL Server
 
 ```bash
-# 镜像约 1.61GB，可用 dpull
-dpull mcr.microsoft.com/mssql/server:2022-latest
+# 镜像约 1.61GB
+docker pull mcr.microsoft.com/mssql/server:2022-latest
 
 cd /data/dts/docker
 MSSQL_SA_PASSWORD='your-password' \
@@ -258,11 +258,11 @@ classloader.parent-first-patterns.additional: org.apache.flink.cdc
 可以使用：
 
 ```bash
-dpull mysql:8.0
-dpull eclipse-temurin:17-jre-jammy
+docker pull mysql:8.0
+docker pull eclipse-temurin:17-jre-jammy
 ```
 
-`dpull` 会通过渡渡鸟快照从华为 SWR 拉取。
+镜像拉取可使用本机或公司配置的 Docker 镜像加速。
 
 ### 想重置控制面数据
 

@@ -2,7 +2,7 @@ name: dts-test
 
 services:
   mysql-source:
-    image: ${MYSQL_IMAGE:-docker.1ms.run/library/mysql:8.0}
+    image: ${MYSQL_IMAGE:-mysql:8.0}
     container_name: dts-mysql-source
     restart: unless-stopped
     command:
@@ -32,7 +32,7 @@ services:
       - dts-net
 
   mysql-target:
-    image: ${MYSQL_IMAGE:-docker.1ms.run/library/mysql:8.0}
+    image: ${MYSQL_IMAGE:-mysql:8.0}
     container_name: dts-mysql-target
     restart: unless-stopped
     command:
@@ -59,7 +59,7 @@ services:
       - dts-net
 
   doris:
-    image: docker.1ms.run/apache/doris:2.1.9-all
+    image: apache/doris:4.0.3-all-slim
     container_name: dts-doris
     restart: unless-stopped
     privileged: true

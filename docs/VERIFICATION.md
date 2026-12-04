@@ -307,7 +307,7 @@ DISTRIBUTED BY HASH(`id`) BUCKETS AUTO
 ## 五、环境限制
 
 - MySQL → MySQL 目标端未实现。
-- MySQL 8 通过 `dpull mysql:8.0` 拉取（渡渡鸟快照 771.51MB，本地镜像 1.06GB），已用 MySQL 8.0.42 完成全量、增量、过滤、DDL、POS 验证。
+- MySQL 8 通过 `docker pull mysql:8.0` 拉取（渡渡鸟快照 771.51MB，本地镜像 1.06GB），已用 MySQL 8.0.42 完成全量、增量、过滤、DDL、POS 验证。
 - Doris 镜像拉取很慢：`apache/doris:2.1.9-all` 6.77GB；本次使用 `4.0.3-all-slim` 2.04GB，通过渡渡鸟 SWR 慢速拉取完成。
 - Doris all-in-one 需要：
   - `vm.max_map_count=2000000`
@@ -315,8 +315,7 @@ DISTRIBUTED BY HASH(`id`) BUCKETS AUTO
   - `ulimit -n 655350`
   - `storage_root_path=/opt/apache-doris/be/storage`
 - 网络排查：`enp1s0` 只有 10Mb/s，已加 Wi-Fi 优先默认路由；但远端镜像层下载约 1.1MB/s，瓶颈在镜像源。
-- `hub.duan.live` 当前网络 TLS 握手被重置，未使用。
-- `ks-cli docker pull` 走 KSpeeder 时 Doris 层请求超时，回退直连，未加速成功。
+- - `ks-cli docker pull` 走 KSpeeder 时 Doris 层请求超时，回退直连，未加速成功。
 
 ## 六、复现
 
