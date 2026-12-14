@@ -1,0 +1,25 @@
+name: dts
+
+services:
+  dts:
+    image: ${DTS_IMAGE:-dts:0.1.0}
+    container_name: dts
+    restart: unless-stopped
+    ports:
+      - "18080:18080"   # Web 控制台
+      - "8081:8081"     # Flink Web UI
+    environment:
+      TZ: Asia/Shanghai
+      JAVA_HOME: /opt/java/openjdk
+      DTS_RUNNER_MODE: flink-cdc
+      DTS_RUNNER_COMMAND: /app/scripts/run-pipeline.sh
+      DTS_FLINK_REST_URL: http://127.0.0.1:8081
+      DTS_DATA_DIR: /data/dts/data
+      DTS_LOG_DIR: /data/dts/logs
+      DTS_PIPELINE_DIR: /data/dts/data/pipelines
+      DTS_SECRET_FILE: /data/dts/data/secret.key
+    volumes:
+      - ./data:/data/dts/data
+      - ./logs:/data/dts/logs
+    mem_limit: 8g
+    shm_size: 256m

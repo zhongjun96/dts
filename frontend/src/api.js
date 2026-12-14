@@ -34,5 +34,9 @@ export const api = {
   stopTask: (id) => http.post(`/tasks/${id}/stop`).then((r) => r.data),
   taskYaml: (id) => http.get(`/tasks/${id}/yaml`).then((r) => r.data),
   taskRuns: (id) => http.get(`/tasks/${id}/runs`).then((r) => r.data),
+  taskProgress: (id) => http.get(`/tasks/${id}/progress`).then((r) => r.data),
+  appendTables: (id, body) => http.post(`/tasks/${id}/append`, body).then((r) => r.data),
+  appendStatus: (id) => http.get(`/tasks/${id}/append/status`).then((r) => r.data),
+  cancelAppend: (id) => http.post(`/tasks/${id}/append/cancel`).then((r) => r.data),
   taskDdl: (id) => http.get(`/tasks/${id}/ddl-events`).then((r) => r.data),
 }

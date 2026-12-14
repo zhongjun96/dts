@@ -46,7 +46,8 @@
 | `CryptoService` | 数据源密码 AES-GCM 加密，密钥保存在 `data/secret.key` |
 | `TaskService` | 任务 CRUD、表映射、过滤安全、启动/停止 |
 | `PipelineYamlBuilder` | 生成 Flink CDC pipeline YAML：source / sink / route / transform / schema evolution |
-| `ProcessRunner` | 调用 `scripts/run-pipeline.sh`，提交 Flink CDC CLI |
+| `MysqlSqlBuilder` | MySQL → MySQL 目标：生成 Flink SQL 作业（mysql-cdc source + jdbc sink），并按源表结构创建目标表 |
+| `ProcessRunner` | 调用 `scripts/run-pipeline.sh`，提交 Flink CDC CLI 或 Flink SQL Client |
 | `MockRunner` | 不提交 Flink，只改状态，用于 Web 配置验证 |
 | `TaskMonitor` | 轮询 Flink REST，把 FAILED/CANCELED/FINISHED 写回任务 |
 | `TaskRunRepository` / `DdlEventRepository` | 运行记录、DDL 事件 |
@@ -59,6 +60,22 @@
   - `flink-cdc-pipeline-connector-mysql`
   - `flink-cdc-pipeline-connector-doris`
   - `flink-cdc-pipeline-connector-starrocks`
+
+### 目标端类型
+
+| 目标 | 执行方式 | 说明 |
+|---|---|---|
+| Doris / StarRocks | Flink CDC pipeline YAML | 支持 route / transform / DDL 同步 / 追加表 |
+| MySQL | Flink SQL（mysql-cdc + jdbc sink） | 只支持 MySQL → MySQL；不同步 DDL；不支持追加表 |
+
+Flink CDC 的 pipeline connector 只有 MySQL source，没有 MySQL sink，所以 MySQL 目标不能复用 pipeline YAML：
+
+- 作业脚本由 `MysqlSqlBuilder` 生成，`ProcessRunner` 以 `sql` 模式调用 `engine/flink-1.20.3/bin/sql-client.sh -f task-<id>.sql`；
+- SQL 模式连接器放在 `engine/sql-lib/`（`flink-sql-connector-mysql-cdc`、`flink-connector-jdbc`、MySQL driver），由 `scripts/setup-engine.sh` 下载，构建镜像时复制；运行脚本通过 `-j` 加到客户端 classpath，作业脚本里用 `pipeline.jars` 分发给集群；
+- CDC 官方目前只发布到 `flink-sql-connector-mysql-cdc:3.6.0-1.20`，SQL 模式会与 pipeline 运行时的 3.7.0-1.20 混用；SQL 作业按用户 jar 加载连接器，首次部署时需验证这一点（如出现类冲突，把两边 CDC 版本对齐即可）；
+- 目标表在启动时按源表字段结构创建（`autoCreateTable`），勾选「重建目标表」会先 DROP；
+- 主键取源表主键，没有主键时取表映射里填的业务主键；都没有时 sink 只能插入，更新/删除不会生效；
+- MySQL 目标不做 DDL 同步（加列/改列/删列/删表/新表发现），这些选项在界面上禁用。
 
 ### 元数据与文件
 

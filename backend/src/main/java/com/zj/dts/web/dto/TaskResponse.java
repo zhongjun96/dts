@@ -32,6 +32,7 @@ public record TaskResponse(
         String newTableTargetDatabase,
         String newTablePrefix,
         String newTableSuffix,
+        boolean rebuildTargetTable,
         TaskStatus status,
         String flinkJobId,
         String lastError,

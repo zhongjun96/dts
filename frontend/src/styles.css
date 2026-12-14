@@ -97,6 +97,7 @@ button, input, select, textarea { font: inherit; }
 
 .grid { display: grid; gap: 16px; }
 .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 .card {
@@ -218,7 +219,7 @@ td .muted, .muted { color: var(--muted); }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.mapping-row { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1.4fr 40px; gap: 8px; align-items: end; }
+.mapping-row { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr 1.2fr 1fr 40px; gap: 8px; align-items: end; }
 .mapping-head { font-size: 11px; color: var(--muted); font-weight: 700; }
 .batch-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px 170px; gap: 8px; align-items: center; padding: 5px 6px; border-bottom: 1px solid var(--line); }
 .batch-row:last-child { border-bottom: none; }
@@ -236,3 +237,6 @@ td .muted, .muted { color: var(--muted); }
   .grid-4, .grid-2 { grid-template-columns: 1fr; }
   .row { flex-direction: column; }
 }
+
+.progress { height: 10px; border-radius: 6px; background: var(--line); overflow: hidden; margin: 8px 0; }
+.progress-bar { height: 100%; background: var(--accent); transition: width .35s ease; }

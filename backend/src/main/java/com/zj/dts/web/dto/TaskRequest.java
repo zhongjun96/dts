@@ -33,6 +33,7 @@ public record TaskRequest(
         String newTableTargetDatabase,
         String newTablePrefix,
         String newTableSuffix,
+        boolean rebuildTargetTable,
         @NotEmpty @Valid List<TableMappingRequest> tableMappings
 ) {
 }

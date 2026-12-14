@@ -4,6 +4,8 @@ public record TableInfo(
         String name,
         Long rows,
         String engine,
-        String comment
+        String comment,
+        String uguidColumn,
+        String idColumn
 ) {
 }

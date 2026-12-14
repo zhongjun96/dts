@@ -12,6 +12,8 @@ public class DtsProperties {
     private String pipelineDir = "/data/dts/data/pipelines";
     private String logDir = "/data/dts/logs";
     private String secretFile = "/data/dts/data/secret.key";
+    /** MySQL 目标（Flink SQL 模式）用到的 JDBC / mysql-cdc 连接器目录。 */
+    private String sqlLibDir = "/app/engine/sql-lib";
     private Runner runner = new Runner();
     private Cors cors = new Cors();
     private Flink flink = new Flink();
@@ -24,6 +26,8 @@ public class DtsProperties {
     public void setLogDir(String logDir) { this.logDir = logDir; }
     public String getSecretFile() { return secretFile; }
     public void setSecretFile(String secretFile) { this.secretFile = secretFile; }
+    public String getSqlLibDir() { return sqlLibDir; }
+    public void setSqlLibDir(String sqlLibDir) { this.sqlLibDir = sqlLibDir; }
     public Runner getRunner() { return runner; }
     public void setRunner(Runner runner) { this.runner = runner; }
     public Cors getCors() { return cors; }

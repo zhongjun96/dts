@@ -36,6 +36,7 @@ const blankForm = () => ({
   checkpointIntervalMs: 5000,
   schemaChangeBehavior: 'TRY_EVOLVE',
   autoCreateTable: true,
+  rebuildTargetTable: false,
   autoAddColumn: true,
   autoDropColumn: true,
   autoAlterColumnType: true,
@@ -50,10 +51,12 @@ const blankForm = () => ({
 const form = reactive(blankForm())
 
 const mysqlSources = computed(() => datasources.value.filter((d) => d.type === 'MYSQL' || d.type === 'SQLSERVER'))
-const targets = computed(() => datasources.value.filter((d) => d.type === 'DORIS' || d.type === 'STARROCKS'))
+const targets = computed(() => datasources.value.filter((d) => d.type === 'DORIS' || d.type === 'STARROCKS' || d.type === 'MYSQL'))
 const source = computed(() => datasources.value.find((d) => d.id === form.sourceId))
 const isSqlServerSource = computed(() => source.value?.type === 'SQLSERVER')
 const target = computed(() => datasources.value.find((d) => d.id === form.targetId))
+const isMysqlTarget = computed(() => target.value?.type === 'MYSQL')
+const isOlapTarget = computed(() => target.value?.type === 'DORIS' || target.value?.type === 'STARROCKS')
 const ddlBehaviorHint = computed(() => ({
   TRY_EVOLVE: '推荐：尽量执行 DDL；目标端不支持时容忍并继续，可能出现少量结构差异。',
   EVOLVE: '严格：所有 DDL 必须执行成功，目标端不支持时任务直接失败。',
@@ -110,6 +113,7 @@ function openEdit(task) {
     checkpointIntervalMs: task.checkpointIntervalMs,
     schemaChangeBehavior: task.schemaChangeBehavior,
     autoCreateTable: task.autoCreateTable,
+    rebuildTargetTable: task.rebuildTargetTable || false,
     autoAddColumn: task.autoAddColumn,
     autoDropColumn: task.autoDropColumn,
     autoAlterColumnType: task.autoAlterColumnType,
@@ -159,12 +163,13 @@ function payload() {
     checkpointIntervalMs: Number(form.checkpointIntervalMs),
     schemaChangeBehavior: form.schemaChangeBehavior,
     autoCreateTable: form.autoCreateTable,
-    autoAddColumn: form.autoAddColumn,
-    autoDropColumn: form.autoDropColumn,
-    autoAlterColumnType: form.autoAlterColumnType,
-    autoRenameColumn: form.autoRenameColumn,
-    allowDropTable: form.allowDropTable,
-    autoNewTables: form.autoNewTables,
+    rebuildTargetTable: form.rebuildTargetTable,
+    autoAddColumn: isMysqlTarget.value ? false : form.autoAddColumn,
+    autoDropColumn: isMysqlTarget.value ? false : form.autoDropColumn,
+    autoAlterColumnType: isMysqlTarget.value ? false : form.autoAlterColumnType,
+    autoRenameColumn: isMysqlTarget.value ? false : form.autoRenameColumn,
+    allowDropTable: isMysqlTarget.value ? false : form.allowDropTable,
+    autoNewTables: isMysqlTarget.value ? false : form.autoNewTables,
     newTableTargetDatabase: form.newTableTargetDatabase || null,
     newTablePrefix: form.newTablePrefix || null,
     newTableSuffix: form.newTableSuffix || null,
@@ -200,6 +205,7 @@ async function save() {
 }
 
 async function start(task) {
+  if (task.rebuildTargetTable && !window.confirm(`启动会删除目标端已存在的映射表并重建（共 ${task.tableMappings.length} 张），数据会清空，继续？`)) return
   try {
     await api.startTask(task.id)
     notify('任务已启动', 'success')
@@ -239,6 +245,9 @@ const batch = reactive({
   prefix: '',
   suffix: '',
   filter: '',
+  keyFilter: 'all',
+  keyMode: 'uguid',
+  search: '',
   databases: [],
   targetDatabases: [],
   targets: {},
@@ -263,6 +272,9 @@ async function openBatch() {
     prefix: '',
     suffix: '',
     filter: form.tableMappings[0]?.filterCondition || '',
+    keyFilter: 'all',
+    keyMode: form.tableMappings[0]?.keyColumns?.toLowerCase() === 'id' ? 'id' : 'uguid',
+    search: '',
     databases: [],
     targetDatabases: [],
     targets: {},
@@ -319,10 +331,45 @@ function tableBaseName(name) {
   return index >= 0 ? name.substring(index + 1) : name
 }
 
+const batchFilteredTables = computed(() => {
+  const q = batch.search.trim().toLowerCase()
+  return batch.tables.filter((t) => {
+    if (batch.keyFilter === 'uguid' && !t.uguidColumn) return false
+    if (batch.keyFilter === 'id' && !t.idColumn) return false
+    return !q || t.name.toLowerCase().includes(q)
+  })
+})
+
+function selectAllFiltered() {
+  batch.selected = batchFilteredTables.value.map((t) => t.name)
+}
+
+function keyColumnFor(table) {
+  if (batch.keyMode === 'uguid') return table.uguidColumn || ''
+  if (batch.keyMode === 'id') return table.idColumn || ''
+  return ''
+}
+
+function normKey(value) {
+  return (value || '').trim().toLowerCase()
+}
+
 function applyBatch() {
   const existing = new Set(form.tableMappings.map((m) => `${m.sourceDatabase}.${m.sourceTable}`))
-  for (const table of batch.tables) {
-    if (!batch.selected.includes(table.name)) continue
+  const selectedTables = batch.tables.filter((t) => batch.selected.includes(t.name))
+  const newKeys = new Set(selectedTables.map(keyColumnFor).map(normKey).filter(Boolean))
+  const existingKeys = new Set(form.tableMappings.map((m) => normKey(m.keyColumns)).filter(Boolean))
+  if (new Set([...existingKeys, ...newKeys]).size > 1) {
+    notify(`同一任务只能使用一种业务主键列：本次 ${[...newKeys].join('/') || '-'}，任务里已有 ${[...existingKeys].join('/') || '-'}`, 'error')
+    return
+  }
+  for (const table of selectedTables) {
+    if (batch.keyMode !== 'none' && !keyColumnFor(table)) {
+      notify(`表 ${table.name} 没有 ${batch.keyMode} 列`, 'error')
+      return
+    }
+  }
+  for (const table of selectedTables) {
     const key = `${batch.sourceDb}.${table.name}`
     if (existing.has(key)) continue
     form.tableMappings.push({
@@ -331,7 +378,7 @@ function applyBatch() {
       targetDatabase: targetDbFor(table.name),
       targetTable: `${batch.prefix}${tableBaseName(table.name)}${batch.suffix}`,
       filterCondition: batch.filter,
-      keyColumns: '',
+      keyColumns: keyColumnFor(table),
       enabled: true,
     })
     existing.add(key)
@@ -340,7 +387,7 @@ function applyBatch() {
     form.tableMappings.shift()
   }
   batch.open = false
-  notify(`已添加 ${batch.selected.length} 张表`, 'success')
+  notify(`已添加 ${selectedTables.length} 张表`, 'success')
 }
 
 onMounted(load)
@@ -467,7 +514,7 @@ onMounted(load)
           </div>
           <div class="field">
             <label>DDL 行为</label>
-            <select v-model="form.schemaChangeBehavior" class="select" :title="ddlBehaviorHint">
+            <select v-model="form.schemaChangeBehavior" class="select" :title="ddlBehaviorHint" :disabled="isMysqlTarget">
               <option value="TRY_EVOLVE">try_evolve（推荐）</option>
               <option value="EVOLVE">evolve（严格）</option>
               <option value="LENIENT">lenient（尽量兼容）</option>
@@ -485,18 +532,26 @@ onMounted(load)
           <div class="section-title">DDL 自动策略</div>
           <div class="grid grid-4">
             <label class="checkbox"><input type="checkbox" v-model="form.autoCreateTable" /> 自动建表</label>
-            <label class="checkbox"><input type="checkbox" v-model="form.autoAddColumn" /> 自动加字段</label>
-            <label class="checkbox"><input type="checkbox" v-model="form.autoDropColumn" /> 自动减字段</label>
-            <label class="checkbox"><input type="checkbox" v-model="form.autoAlterColumnType" /> 自动改类型</label>
-            <label class="checkbox"><input type="checkbox" v-model="form.autoRenameColumn" /> 自动改列名</label>
-            <label class="checkbox"><input type="checkbox" v-model="form.allowDropTable" /> 允许删表（默认关闭）</label>
+            <label class="checkbox"><input type="checkbox" v-model="form.rebuildTargetTable" :disabled="!form.autoCreateTable" /> 重建目标表（删除后重建）</label>
+            <label class="checkbox"><input type="checkbox" v-model="form.autoAddColumn" :disabled="isMysqlTarget" /> 自动加字段</label>
+            <label class="checkbox"><input type="checkbox" v-model="form.autoDropColumn" :disabled="isMysqlTarget" /> 自动减字段</label>
+            <label class="checkbox"><input type="checkbox" v-model="form.autoAlterColumnType" :disabled="isMysqlTarget" /> 自动改类型</label>
+            <label class="checkbox"><input type="checkbox" v-model="form.autoRenameColumn" :disabled="isMysqlTarget" /> 自动改列名</label>
+            <label class="checkbox"><input type="checkbox" v-model="form.allowDropTable" :disabled="isMysqlTarget" /> 允许删表（默认关闭）</label>
+          </div>
+          <div v-if="isMysqlTarget" class="hint">
+            MySQL 目标使用 Flink SQL（mysql-cdc + jdbc sink），不同步 DDL：启动时按源表结构建表，源端加列/改列/删列不会同步到目标。
+          </div>
+          <div v-if="form.rebuildTargetTable" class="hint" style="color: var(--red)">
+            启动时会 DROP 目标端已存在的映射表并重新建表，目标表数据会清空。
           </div>
         </div>
 
         <div class="section">
           <div class="section-title">新表自动同步</div>
-          <label class="checkbox"><input type="checkbox" v-model="form.autoNewTables" :disabled="isSqlServerSource" /> 运行中新建的表自动纳入同步（按下面的目标库和前后缀自动映射）</label>
+          <label class="checkbox"><input type="checkbox" v-model="form.autoNewTables" :disabled="isSqlServerSource || isMysqlTarget" /> 运行中新建的表自动纳入同步（按下面的目标库和前后缀自动映射）</label>
           <div v-if="isSqlServerSource" class="hint">SQL Server 首版暂不支持运行中新表自动发现；已有表可以正常同步。</div>
+          <div v-if="isMysqlTarget" class="hint">MySQL 目标暂不支持运行中新表自动发现。</div>
           <div v-if="form.autoNewTables" class="grid grid-4" style="margin-top: 10px">
             <div class="field">
               <label>新表目标库</label>
@@ -521,7 +576,7 @@ onMounted(load)
           <div class="card-head">
             <div>
               <div class="section-title" style="margin: 0">表映射</div>
-              <div class="hint">支持库表重命名；过滤条件例如 tenant_id = 1001。</div>
+              <div class="hint">支持库表重命名；过滤条件例如 tenant_id = 1001。无主键表需在「业务主键」填 uGUID 或 id；批量映射会自动填。</div>
             </div>
             <div class="toolbar">
               <button class="btn btn-sm" @click="openBatch">批量映射</button>
@@ -529,16 +584,19 @@ onMounted(load)
             </div>
           </div>
 
-          <div class="mapping-row mapping-head">
-            <div>源库</div><div>源表</div><div>目标库</div><div>目标表</div><div>过滤条件</div><div></div>
-          </div>
-          <div v-for="(m, index) in form.tableMappings" :key="index" class="mapping-row" style="margin-top: 8px">
-            <input v-model="m.sourceDatabase" class="input mono" placeholder="demo" />
-            <input v-model="m.sourceTable" class="input mono" placeholder="orders" />
-            <input v-model="m.targetDatabase" class="input mono" placeholder="ods" />
-            <input v-model="m.targetTable" class="input mono" placeholder="ods_orders" />
-            <input v-model="m.filterCondition" class="input mono" placeholder="tenant_id = 1001" />
-            <button class="btn btn-sm btn-danger" @click="removeMapping(index)">×</button>
+          <div style="max-height: 420px; overflow-y: auto; padding-right: 4px">
+            <div class="mapping-row mapping-head" style="position: sticky; top: 0; background: var(--panel); z-index: 1; padding: 4px 0">
+              <div>源库</div><div>源表</div><div>目标库</div><div>目标表</div><div>过滤条件</div><div>业务主键</div><div></div>
+            </div>
+            <div v-for="(m, index) in form.tableMappings" :key="index" class="mapping-row" style="margin-top: 8px">
+              <input v-model="m.sourceDatabase" class="input mono" placeholder="demo" />
+              <input v-model="m.sourceTable" class="input mono" placeholder="orders" />
+              <input v-model="m.targetDatabase" class="input mono" placeholder="ods" />
+              <input v-model="m.targetTable" class="input mono" placeholder="ods_orders" />
+              <input v-model="m.filterCondition" class="input mono" placeholder="tenant_id = 1001" />
+              <input v-model="m.keyColumns" class="input mono" placeholder="uGUID / id" />
+              <button class="btn btn-sm btn-danger" @click="removeMapping(index)">×</button>
+            </div>
           </div>
         </div>
 
@@ -594,21 +652,39 @@ onMounted(load)
           <div class="card-head">
             <div class="section-title" style="margin: 0">选择表</div>
             <div class="toolbar">
+              <input v-model="batch.search" class="input mono" placeholder="搜索表名" style="width: 150px" />
+              <select v-model="batch.keyFilter" class="select" style="width: 120px">
+                <option value="all">全部表</option>
+                <option value="uguid">有 uGUID</option>
+                <option value="id">有 id</option>
+              </select>
+              <select v-model="batch.keyMode" class="select" style="width: 150px">
+                <option value="uguid">业务主键 uGUID</option>
+                <option value="id">业务主键 id</option>
+                <option value="none">不设业务主键</option>
+              </select>
+              <span class="muted">筛选 {{ batchFilteredTables.length }} / {{ batch.tables.length }}</span>
               <span class="muted">已选 {{ batch.selected.length }} 张</span>
-              <button class="btn btn-sm" @click="batch.selected = batch.tables.map((t) => t.name)">全选</button>
+              <button class="btn btn-sm" @click="selectAllFiltered">全选筛选结果</button>
               <button class="btn btn-sm" @click="batch.selected = []">清空</button>
             </div>
           </div>
+          <div class="hint" style="margin-bottom: 8px">
+            同一任务只能使用一种业务主键列（uGUID 或 id）；混选会导致快照切分失败。
+          </div>
           <div v-if="batch.loading" class="empty"><div class="spinner" style="margin: 0 auto"></div></div>
           <div v-else-if="!batch.tables.length" class="empty">这个库没有表</div>
+          <div v-else-if="!batchFilteredTables.length" class="empty">没有符合筛选条件的表</div>
           <div v-else style="max-height: 340px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 8px">
             <div class="batch-row batch-row-head">
               <span>源表</span><span>行数</span><span>目标库</span>
             </div>
-            <div v-for="t in batch.tables" :key="t.name" class="batch-row">
+            <div v-for="t in batchFilteredTables" :key="t.name" class="batch-row">
               <label class="checkbox">
                 <input type="checkbox" :value="t.name" v-model="batch.selected" />
                 <span class="mono">{{ t.name }}</span>
+                <span v-if="t.uguidColumn" class="badge badge-blue">uGUID</span>
+                <span v-if="t.idColumn" class="badge">id</span>
               </label>
               <span class="muted mono">{{ t.rows ?? '-' }}</span>
               <input v-model="batch.targets[t.name]" class="input mono" placeholder="目标库" />

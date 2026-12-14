@@ -51,7 +51,7 @@ public class PipelineYamlBuilder {
         root.put("pipeline", pipeline(task));
 
         List<Map<String, Object>> route = new ArrayList<>();
-        List<Map<String, Object>> transform = new ArrayList<>();
+        Map<String, Map<String, Object>> transformByTable = new LinkedHashMap<>();
         for (TableMappingEntity table : tables) {
             String sourceTable = table.getSourceDatabase() + "." + table.getSourceTable();
             String targetTable = table.getTargetDatabase() + "." + table.getTargetTable();
@@ -60,15 +60,25 @@ public class PipelineYamlBuilder {
             rule.put("sink-table", targetTable);
             route.add(rule);
 
-            if (table.getFilterCondition() != null && !table.getFilterCondition().isBlank()
-                    && filterColumnExists(source, table, table.getFilterCondition())) {
-                Map<String, Object> transformRule = new LinkedHashMap<>();
-                // Transform selector uses the literal db.table form; escaping the dot
-                // can make the rule miss the table entirely in Flink CDC 3.6.
-                transformRule.put("source-table", sourceTable);
-                transformRule.put("projection", "*");
-                transformRule.put("filter", normalizeFilter(table.getFilterCondition().trim()));
-                transform.add(transformRule);
+            boolean hasFilter = table.getFilterCondition() != null && !table.getFilterCondition().isBlank()
+                    && filterColumnExists(source, table, table.getFilterCondition());
+            String keyColumns = table.getKeyColumns() == null ? "" : table.getKeyColumns().trim();
+            if (hasFilter || !keyColumns.isEmpty()) {
+                Map<String, Object> transformRule = transformByTable.computeIfAbsent(sourceTable, k -> {
+                    Map<String, Object> created = new LinkedHashMap<>();
+                    // Transform selector uses the literal db.table form; escaping the dot
+                    // can make the rule miss the table entirely in Flink CDC 3.6.
+                    created.put("source-table", sourceTable);
+                    created.put("projection", "*");
+                    return created;
+                });
+                if (hasFilter) {
+                    transformRule.put("filter", normalizeFilter(table.getFilterCondition().trim()));
+                }
+                if (!keyColumns.isEmpty()) {
+                    // 源表没有物理主键时，用 transform 声明业务主键；Doris 自动建表会据此建 Unique Key。
+                    transformRule.put("primary-keys", keyColumns);
+                }
             }
         }
         if (task.isAutoNewTables() && source.getType() != DbType.SQLSERVER) {
@@ -84,8 +94,8 @@ public class PipelineYamlBuilder {
             }
         }
         root.put("route", route);
-        if (!transform.isEmpty()) {
-            root.put("transform", transform);
+        if (!transformByTable.isEmpty()) {
+            root.put("transform", new ArrayList<>(transformByTable.values()));
         }
 
         try {
@@ -111,32 +121,52 @@ public class PipelineYamlBuilder {
             sourceMap.put("schema-change.enabled", false);
             sourceMap.put("jdbc.properties.encrypt", "false");
             sourceMap.put("jdbc.properties.trustServerCertificate", "true");
+            // 表多、无主键表以 uGUID 切分时，默认 8096 行一个 chunk 会产生大量边界查询；
+            // 放大 chunk、提高 fetch size，显著降低切分开销。
+            sourceMap.put("scan.incremental.snapshot.chunk.size", 1_000_000);
+            sourceMap.put("scan.snapshot.fetch.size", 8192);
+            // 无主键表需要统一的快照切分列；只有所有启用表都配置了同一个业务主键列时才写。
+            // 列名大小写在不同表里可能不同（uGUID / uGuid），按忽略大小写比较。
+            List<String> keyColumns = tables.stream()
+                    .map(table -> table.getKeyColumns() == null ? "" : table.getKeyColumns().trim())
+                    .toList();
+            boolean allHaveKey = !keyColumns.isEmpty() && keyColumns.stream().noneMatch(String::isEmpty);
+            boolean sameKey = keyColumns.stream().map(String::toLowerCase).distinct().count() == 1;
+            if (allHaveKey && sameKey) {
+                sourceMap.put("scan.incremental.snapshot.chunk.key-column", keyColumns.get(0));
+            }
         }
         sourceMap.put("connection.pool.size", 8);
-        sourceMap.put("scan.startup.mode", startupMode(task));
         if (task.isAutoNewTables() && !sqlServer) {
             sourceMap.put("scan.binlog.newly-added-table.enabled", true);
         }
 
-        switch (task.getStartupMode()) {
-            case SPECIFIC_OFFSET -> {
-                if (task.getGtidSet() != null && !task.getGtidSet().isBlank()) {
-                    sourceMap.put("scan.startup.specific-offset.gtid-set", task.getGtidSet().trim());
-                } else {
-                    if (task.getBinlogFile() == null || task.getBinlogFile().isBlank() || task.getBinlogPos() == null) {
-                        throw new ApiException("指定 POS 启动需要填写 binlog file 和 pos，或 GTID set");
+        // 追加表流程使用一次性位点：优先于任务本身的启动模式，启动成功后由 TaskService 清空。
+        if (task.getResumeTimestampMs() != null) {
+            sourceMap.put("scan.startup.mode", "timestamp");
+            sourceMap.put("scan.startup.timestamp-millis", task.getResumeTimestampMs());
+        } else {
+            sourceMap.put("scan.startup.mode", startupMode(task));
+            switch (task.getStartupMode()) {
+                case SPECIFIC_OFFSET -> {
+                    if (task.getGtidSet() != null && !task.getGtidSet().isBlank()) {
+                        sourceMap.put("scan.startup.specific-offset.gtid-set", task.getGtidSet().trim());
+                    } else {
+                        if (task.getBinlogFile() == null || task.getBinlogFile().isBlank() || task.getBinlogPos() == null) {
+                            throw new ApiException("指定 POS 启动需要填写 binlog file 和 pos，或 GTID set");
+                        }
+                        sourceMap.put("scan.startup.specific-offset.file", task.getBinlogFile().trim());
+                        sourceMap.put("scan.startup.specific-offset.pos", task.getBinlogPos());
                     }
-                    sourceMap.put("scan.startup.specific-offset.file", task.getBinlogFile().trim());
-                    sourceMap.put("scan.startup.specific-offset.pos", task.getBinlogPos());
                 }
-            }
-            case TIMESTAMP -> {
-                if (task.getStartTimestampMs() == null) {
-                    throw new ApiException("按时间戳启动需要填写 startTimestampMs");
+                case TIMESTAMP -> {
+                    if (task.getStartTimestampMs() == null) {
+                        throw new ApiException("按时间戳启动需要填写 startTimestampMs");
+                    }
+                    sourceMap.put("scan.startup.timestamp-millis", task.getStartTimestampMs());
                 }
-                sourceMap.put("scan.startup.timestamp-millis", task.getStartTimestampMs());
-            }
-            default -> {
+                default -> {
+                }
             }
         }
         return sourceMap;
@@ -223,6 +253,7 @@ public class PipelineYamlBuilder {
             case LATEST_OFFSET -> "latest-offset";
             case SPECIFIC_OFFSET -> "specific-offset";
             case TIMESTAMP -> "timestamp";
+            case SNAPSHOT -> "snapshot";
         };
     }
 

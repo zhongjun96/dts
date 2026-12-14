@@ -14,7 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.*;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Service
@@ -98,7 +100,11 @@ public class DataSourceService {
     }
 
     public String jdbcUrl(DataSourceEntity ds) {
-        String database = ds.getDatabaseName() == null ? "" : ds.getDatabaseName();
+        return jdbcUrl(ds, ds.getDatabaseName());
+    }
+
+    public String jdbcUrl(DataSourceEntity ds, String databaseName) {
+        String database = databaseName == null ? "" : databaseName;
         String base;
         if (ds.getType() == DbType.SQLSERVER) {
             base = "jdbc:sqlserver://" + ds.getHost() + ":" + ds.getPort()
@@ -128,6 +134,10 @@ public class DataSourceService {
     }
 
     public Connection openConnection(DataSourceEntity ds) throws SQLException {
+        return openConnection(ds, ds.getDatabaseName());
+    }
+
+    public Connection openConnection(DataSourceEntity ds, String databaseName) throws SQLException {
         DriverManager.setLoginTimeout(8);
         try {
             if (ds.getType() == DbType.SQLSERVER) {
@@ -138,7 +148,7 @@ public class DataSourceService {
         } catch (ClassNotFoundException e) {
             throw new SQLException("JDBC driver not found", e);
         }
-        return DriverManager.getConnection(jdbcUrl(ds), ds.getUsername(), password(ds));
+        return DriverManager.getConnection(jdbcUrl(ds, databaseName), ds.getUsername(), password(ds));
     }
 
     public String password(DataSourceEntity ds) {
@@ -207,7 +217,7 @@ public class DataSourceService {
                 while (rs.next()) {
                     long rows = rs.getLong(2);
                     result.add(new TableInfo(rs.getString(1), rs.wasNull() ? null : rows,
-                            rs.getString(3), rs.getString(4)));
+                            rs.getString(3), rs.getString(4), null, null));
                 }
                 return result;
             }
@@ -222,7 +232,7 @@ public class DataSourceService {
              ResultSet rs = statement.executeQuery("SHOW TABLES FROM `" + db.replace("`", "``") + "`")) {
             List<TableInfo> result = new ArrayList<>();
             while (rs.next()) {
-                result.add(new TableInfo(rs.getString(1), null, null, null));
+                result.add(new TableInfo(rs.getString(1), null, null, null, null, null));
             }
             return result;
         } catch (Exception e) {
@@ -278,16 +288,59 @@ public class DataSourceService {
                 + "FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_CATALOG = ? AND TABLE_TYPE = 'BASE TABLE' "
                 + "AND TABLE_SCHEMA NOT IN ('cdc','sys','INFORMATION_SCHEMA') "
                 + "AND TABLE_NAME <> 'systranschemas' ORDER BY TABLE_SCHEMA, TABLE_NAME";
-        try (Connection connection = openConnection(ds);
-             PreparedStatement ps = connection.prepareStatement(sql)) {
-            ps.setString(1, database);
-            try (ResultSet rs = ps.executeQuery()) {
-                List<TableInfo> result = new ArrayList<>();
-                while (rs.next()) result.add(new TableInfo(rs.getString(1), null, "TABLE", null));
-                return result;
+        try (Connection connection = openConnection(ds)) {
+            // SQL Server 的 INFORMATION_SCHEMA 只包含当前库；连接串里的库不一定是用户选中的库，
+            // 必须切到目标库，否则 TABLE_CATALOG 过滤永远查不到表。
+            useDatabase(connection, database);
+            Map<String, String[]> keyColumns = sqlServerKeyColumns(connection, database);
+            try (PreparedStatement ps = connection.prepareStatement(sql)) {
+                ps.setString(1, database);
+                try (ResultSet rs = ps.executeQuery()) {
+                    List<TableInfo> result = new ArrayList<>();
+                    while (rs.next()) {
+                        String name = rs.getString(1);
+                        String[] keys = keyColumns.getOrDefault(name, new String[2]);
+                        result.add(new TableInfo(name, null, "TABLE", null, keys[0], keys[1]));
+                    }
+                    return result;
+                }
             }
         } catch (Exception e) {
             throw new ApiException("读取表列表失败: " + e.getMessage());
+        }
+    }
+
+    /** 每张表实际存在的 uGUID / id 列名（保留原始大小写），用于界面按业务主键筛选。 */
+    private Map<String, String[]> sqlServerKeyColumns(Connection connection, String database) throws SQLException {
+        String sql = "SELECT TABLE_SCHEMA + '.' + TABLE_NAME, COLUMN_NAME "
+                + "FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_CATALOG = ? "
+                + "AND LOWER(COLUMN_NAME) IN ('uguid','id')";
+        Map<String, String[]> result = new HashMap<>();
+        try (PreparedStatement ps = connection.prepareStatement(sql)) {
+            ps.setString(1, database);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String table = rs.getString(1);
+                    String column = rs.getString(2);
+                    String[] keys = result.computeIfAbsent(table, k -> new String[2]);
+                    if (column.equalsIgnoreCase("uguid")) {
+                        keys[0] = column;
+                    } else if (column.equalsIgnoreCase("id")) {
+                        keys[1] = column;
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
+    private void useDatabase(Connection connection, String database) throws SQLException {
+        if (database == null || database.isBlank()) {
+            return;
+        }
+        String current = connection.getCatalog();
+        if (current == null || !current.equalsIgnoreCase(database)) {
+            connection.setCatalog(database);
         }
     }
 
@@ -307,29 +360,31 @@ public class DataSourceService {
         String colSql = "SELECT COLUMN_NAME, DATA_TYPE, DATA_TYPE, IS_NULLABLE, COLUMN_DEFAULT, ORDINAL_POSITION "
                 + "FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_CATALOG = ? AND TABLE_SCHEMA = ? AND TABLE_NAME = ? "
                 + "ORDER BY ORDINAL_POSITION";
-        try (Connection connection = openConnection(ds);
-             PreparedStatement pk = connection.prepareStatement(pkSql);
-             PreparedStatement cols = connection.prepareStatement(colSql)) {
-            pk.setString(1, database);
-            pk.setString(2, schema);
-            pk.setString(3, tableName);
-            java.util.Set<String> primaryKeys = new java.util.HashSet<>();
-            try (ResultSet rs = pk.executeQuery()) {
-                while (rs.next()) primaryKeys.add(rs.getString(1).toUpperCase());
-            }
-            cols.setString(1, database);
-            cols.setString(2, schema);
-            cols.setString(3, tableName);
-            try (ResultSet rs = cols.executeQuery()) {
-                List<ColumnInfo> result = new ArrayList<>();
-                while (rs.next()) {
-                    String name = rs.getString(1);
-                    result.add(new ColumnInfo(name, rs.getString(2), rs.getString(3),
-                            "YES".equalsIgnoreCase(rs.getString(4)),
-                            primaryKeys.contains(name.toUpperCase()),
-                            rs.getString(5), rs.getInt(6)));
+        try (Connection connection = openConnection(ds)) {
+            useDatabase(connection, database);
+            try (PreparedStatement pk = connection.prepareStatement(pkSql);
+                 PreparedStatement cols = connection.prepareStatement(colSql)) {
+                pk.setString(1, database);
+                pk.setString(2, schema);
+                pk.setString(3, tableName);
+                java.util.Set<String> primaryKeys = new java.util.HashSet<>();
+                try (ResultSet rs = pk.executeQuery()) {
+                    while (rs.next()) primaryKeys.add(rs.getString(1).toUpperCase());
                 }
-                return result;
+                cols.setString(1, database);
+                cols.setString(2, schema);
+                cols.setString(3, tableName);
+                try (ResultSet rs = cols.executeQuery()) {
+                    List<ColumnInfo> result = new ArrayList<>();
+                    while (rs.next()) {
+                        String name = rs.getString(1);
+                        result.add(new ColumnInfo(name, rs.getString(2), rs.getString(3),
+                                "YES".equalsIgnoreCase(rs.getString(4)),
+                                primaryKeys.contains(name.toUpperCase()),
+                                rs.getString(5), rs.getInt(6)));
+                    }
+                    return result;
+                }
             }
         } catch (Exception e) {
             throw new ApiException("读取字段列表失败: " + e.getMessage());

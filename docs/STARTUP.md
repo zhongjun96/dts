@@ -144,6 +144,10 @@ MSSQL_SA_PASSWORD='your-password' ../scripts/mssql-init.sh
 - `MSSQL_AGENT_ENABLED=true`
 - 数据库和表执行 `sp_cdc_enable_db` / `sp_cdc_enable_table`
 - 连接参数 `encrypt=false;trustServerCertificate=true`
+- 同步账号需有 `VIEW SERVER STATE`（master 库），Flink CDC 启动时要查 `sys.dm_server_services` 校验 Agent 状态；否则报 `拒绝了对对象 'server' 的 VIEW SERVER STATE 权限`
+- 源库还需 `VIEW DATABASE STATE`；若 CDC 是在 `@role_name=<角色>` 下开启的，只有该角色成员（或 db_owner）能读变更表；`@role_name=NULL` 时只要有变更表 SELECT 权限即可读
+- 中文版 Windows 上 SQL Server Agent 的服务名是「SQL Server 代理 (实例)」，Flink CDC 3.7.0 默认按英文 `SQL Server Agent (` 匹配会误报 `SQL Server Agent is not running`。镜像里的 connector 已用 `scripts/patch-cdc-sqlserver-agent-check.py` 改为按 `filename LIKE '%SQLAGENT%'` 判断；若重新执行 `setup-engine.sh` 覆盖了 connector，需重跑该脚本再构建镜像。
+- 源表没有主键时，在批量映射里选「业务主键 uGUID / id」：任务 YAML 会生成 `transform.primary-keys` 和 `scan.incremental.snapshot.chunk.key-column`。同一任务只能使用一种业务主键列（uGUID 和 id 不能混选），否则快照切分会失败。
 
 ### Doris
 

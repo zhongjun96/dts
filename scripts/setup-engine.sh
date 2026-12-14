@@ -8,6 +8,9 @@ cd "$ENGINE"
 
 FLINK_VERSION="1.20.3"
 CDC_VERSION="3.7.0-1.20"
+# SQL 模式的连接器（MySQL 目标）；CDC SQL connector 目前最新是 3.6.0-1.20
+CDC_SQL_VERSION="3.6.0-1.20"
+JDBC_VERSION="3.3.0-1.20"
 MAVEN="https://repo.maven.apache.org/maven2/org/apache/flink"
 ALIYUN="https://mirrors.aliyun.com/apache/flink"
 
@@ -54,6 +57,19 @@ if [[ ! -s "flink-$FLINK_VERSION/lib/mysql-connector-j-9.7.0.jar" ]]; then
   curl -L --retry 3 -o "flink-$FLINK_VERSION/lib/mysql-connector-j-9.7.0.jar" \
     "https://repo.maven.apache.org/maven2/com/mysql/mysql-connector-j/9.7.0/mysql-connector-j-9.7.0.jar"
 fi
+
+echo "installing SQL-mode connectors (MySQL target) ..."
+SQL_LIB="$ENGINE/sql-lib"
+mkdir -p "$SQL_LIB"
+if [[ ! -s "$SQL_LIB/flink-sql-connector-mysql-cdc-$CDC_SQL_VERSION.jar" ]]; then
+  curl -L --retry 3 -o "$SQL_LIB/flink-sql-connector-mysql-cdc-$CDC_SQL_VERSION.jar" \
+    "$MAVEN/flink-sql-connector-mysql-cdc/$CDC_SQL_VERSION/flink-sql-connector-mysql-cdc-$CDC_SQL_VERSION.jar"
+fi
+if [[ ! -s "$SQL_LIB/flink-connector-jdbc-$JDBC_VERSION.jar" ]]; then
+  curl -L --retry 3 -o "$SQL_LIB/flink-connector-jdbc-$JDBC_VERSION.jar" \
+    "$MAVEN/flink-connector-jdbc/$JDBC_VERSION/flink-connector-jdbc-$JDBC_VERSION.jar"
+fi
+cp -f "flink-$FLINK_VERSION/lib/mysql-connector-j-9.7.0.jar" "$SQL_LIB/" 2>/dev/null || true
 
 CONF="flink-$FLINK_VERSION/conf/config.yaml"
 if ! grep -q "org.apache.flink.cdc" "$CONF"; then

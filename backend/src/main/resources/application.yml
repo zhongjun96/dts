@@ -41,6 +41,7 @@ dts:
   pipeline-dir: ${DTS_PIPELINE_DIR:/data/dts/data/pipelines}
   log-dir: ${DTS_LOG_DIR:/data/dts/logs}
   secret-file: ${DTS_SECRET_FILE:/data/dts/data/secret.key}
+  sql-lib-dir: ${DTS_SQL_LIB_DIR:/app/engine/sql-lib}
   runner:
     mode: ${DTS_RUNNER_MODE:mock}
     command: ${DTS_RUNNER_COMMAND:/data/dts/scripts/run-pipeline.sh}

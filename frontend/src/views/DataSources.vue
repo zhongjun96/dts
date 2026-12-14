@@ -271,7 +271,7 @@ onMounted(load)
           <div class="field">
             <label>类型</label>
             <select v-model="form.type" class="select" @change="onTypeChange">
-              <option value="MYSQL">MySQL（源）</option>
+              <option value="MYSQL">MySQL（源 / 目标）</option>
               <option value="SQLSERVER">SQL Server（源）</option>
               <option value="DORIS">Apache Doris（目标）</option>
               <option value="STARROCKS">StarRocks（目标）</option>

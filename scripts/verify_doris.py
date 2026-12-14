@@ -7,8 +7,8 @@ import urllib.request
 
 API = "http://127.0.0.1:18080/api"
 MYSQL_CONTAINER = "dts-mysql-source"
-MYSQL_PASSWORD = "dts123456"
-DORIS_HOST = os.getenv("DORIS_HOST", "192.168.31.35")
+MYSQL_PASSWORD = os.environ["MYSQL_ROOT_PASSWORD"]
+DORIS_HOST = os.getenv("DORIS_HOST", "127.0.0.1")
 DORIS_PORT = os.getenv("DORIS_PORT", "9030")
 
 

@@ -1,6 +1,6 @@
 # DTS
 
-单机版数据同步服务（MVP）：MySQL / SQL Server → Doris / StarRocks，基于 Flink CDC。
+单机版数据同步服务（MVP）：MySQL / SQL Server → Doris / StarRocks，MySQL → MySQL，基于 Flink CDC。
 
 当前版本目标是把「Web 配置 → 生成 pipeline → 提交 Flink CDC → 查看运行状态」这条链路跑通，并在 Docker 内用 MySQL/MariaDB + Doris 做验证。
 
@@ -20,7 +20,7 @@
   - 连接测试、库表字段元数据浏览
   - 密码 AES-GCM 加密存储
 - 同步任务
-  - 源端 MySQL / SQL Server，目标端 Doris / StarRocks
+  - 源端 MySQL / SQL Server，目标端 Doris / StarRocks；源端 MySQL 时还可以选 MySQL 目标
   - 启动方式：全量+增量、最新位点、指定 binlog file/pos、GTID、时间戳
   - 表映射：源库/源表 → 目标库/目标表
   - 批量映射：勾选表、统一目标库、表名前缀/后缀，也可以逐表改目标库
@@ -248,7 +248,11 @@ Flink Web UI：http://127.0.0.1:8081
 
 ## 重要说明
 
-- **MySQL → MySQL 目标端**：Flink CDC 3.7 没有官方 JDBC pipeline sink，首版先聚焦 Doris/StarRocks。MySQL 同构同步建议后续用 Flink SQL `jdbc` sink 或自定义 DataStream sink 接入。
+- **MySQL → MySQL 目标端**：Flink CDC 的 pipeline connector 只有 MySQL source，没有 MySQL sink，所以 MySQL 目标走 Flink SQL（`mysql-cdc` source + `jdbc` sink），由 `MysqlSqlBuilder` 生成 SQL 作业。限制：
+  - 只支持 MySQL → MySQL，SQL Server 源仍需要 Doris / StarRocks 目标；
+  - 不同步 DDL（加列/改列/删列/删表/新表发现），目标表按启动时的源表结构创建，勾选「重建目标表」会先 DROP；
+  - 不支持追加表流程；
+  - 主键取源表主键，没有主键时用表映射里的业务主键，都没有则只做插入（更新/删除不生效）。
 - **SQL Server 源**：需要 SQL Server Agent + CDC 开启；数据库只支持单个固定库，表名使用 `schema.table`（如 `dbo.orders`）。SQL Server 源默认 `schema-change.enabled=false`，不读取 DDL；启动方式只支持 `INITIAL` / `LATEST_OFFSET` / `TIMESTAMP`，不支持 binlog file/pos。运行中新表自动发现暂不支持。
 - **DDL 自动执行**：依赖 Flink CDC 的 `schema.change.behavior` 和 Doris/StarRocks connector 的 DDL 能力。删除表默认关闭；`drop.column` 建议在生产环境加审批或两阶段 rename。
 - **过滤条件**：`transform.filter` 在链路内过滤，不会下推到全量快照 SQL；大表按租户同步时，快照仍会全表扫描。Flink CDC 3.7 对 `tenant_id = 1001` 这类数字等值条件存在求值问题，控制面会自动改写成 `tenant_id >= 1001 AND tenant_id <= 1001`。批量过滤时，源表没有该字段（例如租户表没有 `tenant_id`）会自动跳过过滤，不会让任务失败。
@@ -257,7 +261,7 @@ Flink Web UI：http://127.0.0.1:8081
 
 ## 后续
 
-- MySQL → MySQL（Flink SQL JDBC sink / DataStream sink）
+- MySQL 目标的 DDL 同步与追加表（当前 SQL 模式不支持）
 - DDL 审批队列、删列两阶段保护
 - Flink 任务指标（延迟、吞吐、checkpoint）接入 Prometheus
 - 任务 savepoint 恢复、版本化配置
