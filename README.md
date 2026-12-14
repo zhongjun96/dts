@@ -85,16 +85,23 @@ docker compose down
 
 ### 1. 构建
 
-```bash
-cd /data/dts/backend
-mvn -DskipTests package
+镜像用多阶段构建，前端和后端都在镜像里编译：
 
+```bash
+cd /data/dts
+docker build -f docker/Dockerfile.app -t dts:0.1.0 .
+```
+
+本地开发时仍可手动构建（`backend/src/main/resources/static` 不入库，需要先构建前端再打 jar）：
+
+```bash
 cd /data/dts/frontend
 npm install
 npm run build
-```
 
-前端构建产物会输出到 `backend/src/main/resources/static`，由 Spring Boot 直接提供。
+cd /data/dts/backend
+mvn -DskipTests package
+```
 
 ### 2. 启动控制面
 

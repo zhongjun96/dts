@@ -94,7 +94,7 @@ cd /data/dts/frontend
 npm run build
 ```
 
-产物输出到 `backend/src/main/resources/static`，再打包后端。
+产物输出到 `backend/src/main/resources/static`，再打包后端。该目录已加入 `.gitignore`，构建产物不入库；镜像构建时由 `docker/Dockerfile.app` 的前端阶段生成并打进 jar。
 
 ## 5. 测试环境
 

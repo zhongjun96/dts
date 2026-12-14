@@ -1,10 +1,13 @@
 data
 logs
 docker2
-frontend
 docs
 .git
 .gitignore
 *.log
 engine/*.tar.gz
 engine/*.tgz
+frontend/node_modules
+frontend/dist
+backend/target
+backend/src/main/resources/static
